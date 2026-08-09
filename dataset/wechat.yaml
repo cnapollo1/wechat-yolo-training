@@ -1,0 +1,45 @@
+# 微信截图消息类型检测 — 数据集配置
+# YOLOv8 格式
+#
+# 视觉区分原则:
+#   YOLO 只分视觉上不一样的。视觉相似的（如音乐卡片 vs 文章卡片）
+#   统一标为 card_share，OCR 再按文本内容细分。
+
+# 训练/验证集图片路径
+path: /Users/mac/projects/wechat-yolo-training/dataset
+train: images/train
+val: images/train  # 暂时用 train 当 val，等标完 val/ 后改回去
+
+# 类别
+nc: 30
+names:
+  0: bubble_text          # 文字气泡（对方）
+  1: bubble_text_self     # 文字气泡（自己）
+  2: bubble_image         # 图片消息（对方）
+  3: bubble_voice         # 语音消息（对方）
+  4: bubble_video         # 视频消息（对方）
+  5: bubble_quote         # 引用回复（对方）
+  6: bubble_forward       # 转发消息（对方）
+  7: card_share           # 分享卡片（对方）
+  8: redpacket            # 红包（对方）
+  9: transfer             # 转账（对方）
+  10: call_record         # 通话记录（对方）
+  11: system_notification # 系统通知
+  12: avatar_other        # 头像（对方）
+  13: name_label          # 昵称标签
+  14: timestamp           # 时间标签
+  15: unread_badge        # 未读角标
+  16: sticker             # 大表情/动图（对方）
+  17: avatar_self         # 头像（自己）
+  18: notification_banner # 右侧上方提醒
+  19: group_announcement  # 顶部群公告
+  20: bubble_image_self   # 图片消息（自己）
+  21: bubble_voice_self   # 语音消息（自己）
+  22: bubble_video_self   # 视频消息（自己）
+  23: bubble_quote_self   # 引用回复（自己）
+  24: bubble_forward_self # 转发消息（自己）
+  25: card_share_self     # 分享卡片（自己）
+  26: redpacket_self      # 红包（自己）
+  27: transfer_self       # 转账（自己）
+  28: call_record_self    # 通话记录（自己）
+  29: sticker_self        # 大表情/动图（自己）

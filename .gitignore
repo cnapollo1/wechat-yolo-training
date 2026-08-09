@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.venv_ls/
+
+# Freebuff agent state
+.freebuff/
+
+# Model weights (*.pt files)
+*.pt
+
+# YOLO 训练产出
+runs/
+
+# 数据集
+dataset/images/
+dataset/labels/
+ImageSrc/
+all_272/
+all_labeled/
+all_labeled_split/
+prelabel_175/
+real10/
+real99/
+split99/
+ls_images/
+demo_train/
+predict_10/
+sample_output/
+
+# 系统
+.DS_Store
