@@ -41,6 +41,9 @@ def export(args):
         print(f"   大小: {Path(onnx_path).stat().st_size / 1024:.0f} KB")
         print(f"\n  → 复制到你的 C# 项目，用 OnnxRuntime 加载:")
         print(f"     var session = new InferenceSession(\"{Path(onnx_path).name}\");")
+        print(f"\n  ⚠️ 注意: 该 ONNX 的类别分支【已内置 sigmoid】，输出即概率(0-1)。")
+        print(f"     C# 解码时不要再 sigmoid，否则背景 0→0.5、全部锚点会过阈值。")
+        print(f"     （验证: raw 类值 min=0 max=0.93 即正常；若 max 是几十的大数则为 logit，需 sigmoid）")
     else:
         print("\n❌ 导出失败")
 
