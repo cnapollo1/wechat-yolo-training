@@ -121,7 +121,7 @@ def classify_ocr_item(
 
     # 1. timestamp
     for pat in TIMESTAMP_PATTERNS:
-        if pat.search(text) and h < 45:
+        if pat.search(text) and h < 55:
             return CLASS_TIMESTAMP
 
     # 2. system_notification
