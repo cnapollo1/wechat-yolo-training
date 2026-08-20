@@ -33,3 +33,4 @@ sample_output/
 
 # 系统
 .DS_Store
+.worktrees
