@@ -56,8 +56,8 @@ def detect_and_mask(
     img_path: Path, yolo: YOLO, conf: float
 ) -> tuple[Path, list[dict], list[dict]]:
     """
-    YOLO 检测 → 白色遮盖副本 → (遮盖图路径, 所有框, avatar框)。
-    原图不受损。
+    YOLO 检测 → 背景色遮盖副本 → (遮盖图路径, 所有框, avatar框)。
+    原图不受损。遮盖色自动采样图片右侧背景区域。
     """
     img = cv2.imread(str(img_path))
     if img is None:
@@ -72,11 +72,16 @@ def detect_and_mask(
         box_conf = float(box.conf[0])
         boxes.append({"xyxy": xyxy, "class_id": cls_id, "conf": box_conf})
 
-    # 生成白色遮盖副本
+    # 采样背景色（右侧区域通常是聊天背景）
+    h, w = img.shape[:2]
+    bg_region = img[int(h * 0.4):int(h * 0.6), int(w * 0.7):int(w * 0.95)]
+    bg_color = bg_region.mean(axis=(0, 1)).astype(int).tolist()
+
+    # 用背景色遮盖副本
     masked = img.copy()
     for b in boxes:
         x1, y1, x2, y2 = b["xyxy"]
-        masked[y1:y2, x1:x2] = [255, 255, 255]
+        masked[y1:y2, x1:x2] = bg_color
 
     masked_path = Path(tempfile.gettempdir()) / f"masked_{img_path.stem}.png"
     cv2.imwrite(str(masked_path), masked)
@@ -97,6 +102,74 @@ def run_ocr(ocr_engine: RapidOCR, masked_path: Path) -> list[dict]:
         {"box": box, "text": text, "score": float(score)}
         for box, text, score in result
     ]
+
+
+def ocr_avatar_crops(
+    ocr_engine: RapidOCR,
+    masked_img: "cv2.Mat",
+    avatar_boxes: list[dict],
+    detected_names: list[dict],
+    img_w: int,
+    img_h: int,
+) -> list[dict]:
+    """
+    对没有检测到名字的 avatar 右侧区域单独裁剪 OCR 补漏。
+    name 高度约为 avatar 的 0.48 倍，裁剪范围取 0.6 倍留余量。
+    返回新增的 name_label 列表。
+    """
+    NAME_RATIO = 0.85  # 裁剪高度 = avatar 高度 × 0.85
+    CROP_WIDTH = 300  # avatar 右侧裁剪宽度（最大16汉字≈288px）
+    MARGIN_TOP = 12  # 顶部余量
+
+    new_names = []
+    for av in avatar_boxes:
+        ax1, ay1, ax2, ay2 = av["xyxy"]
+        avatar_h = ay2 - ay1
+        avatar_cy = (ay1 + ay2) / 2
+
+        # 检查是否已有 name_label 在此 avatar 附近
+        has_name = False
+        for dn in detected_names:
+            box = dn["box"]
+            dx = max(p[0] for p in box)
+            dy = (min(p[1] for p in box) + max(p[1] for p in box)) / 2
+            if dx > ax2 and abs(dy - avatar_cy) < avatar_h * 0.8:
+                has_name = True
+                break
+
+        if has_name:
+            continue
+
+        # 裁剪 avatar 右侧区域
+        crop_x1 = max(0, ax2)
+        crop_x2 = min(ax2 + CROP_WIDTH, img_w)
+        crop_y1 = max(0, ay1 - MARGIN_TOP)
+        crop_y2 = min(int(ay1 + avatar_h * NAME_RATIO + MARGIN_TOP), img_h)
+
+        if crop_x2 <= crop_x1 or crop_y2 <= crop_y1:
+            continue
+
+        crop = masked_img[crop_y1:crop_y2, crop_x1:crop_x2]
+        result, _ = ocr_engine(crop)
+
+        # 宽裁剪失败时回退到窄裁剪（避免气泡文字干扰）
+        if not result and CROP_WIDTH > 200:
+            narrow_x2 = min(ax2 + 200, img_w)
+            narrow_crop = masked_img[crop_y1:crop_y2, crop_x1:narrow_x2]
+            result, _ = ocr_engine(narrow_crop)
+
+        if not result:
+            continue
+
+        for box, text, score in result:
+            # 裁剪坐标转回原图坐标
+            orig_box = [[p[0] + crop_x1, p[1] + crop_y1] for p in box]
+            item = {"box": orig_box, "text": text, "score": float(score)}
+            cls = classify_ocr_item(item, avatar_boxes, img_w, img_h)
+            if cls == CLASS_NAME_LABEL:
+                new_names.append(item)
+
+    return new_names
 
 
 # ── 文本分类 ──────────────────────────────────────────────
@@ -206,9 +279,11 @@ def process_image(
     img_h, img_w = img.shape[:2]
 
     masked_path, yolo_boxes, avatar_boxes = detect_and_mask(img_path, yolo, conf)
+    masked_img = cv2.imread(str(masked_path))
     ocr_items = run_ocr(ocr_engine, masked_path)
 
     new_lines: list[str] = []
+    detected_names: list[dict] = []
     stats = {"timestamp": 0, "system_notification": 0, "name_label": 0}
     for item in ocr_items:
         cls = classify_ocr_item(item, avatar_boxes, img_w, img_h)
@@ -221,6 +296,16 @@ def process_image(
                 stats["system_notification"] += 1
             elif cls == CLASS_NAME_LABEL:
                 stats["name_label"] += 1
+                detected_names.append(item)
+
+    # avatar 右侧裁剪补漏：对没有检测到名字的 avatar 单独 OCR
+    extra_names = ocr_avatar_crops(
+        ocr_engine, masked_img, avatar_boxes, detected_names, img_w, img_h
+    )
+    for item in extra_names:
+        line = ocr_to_yolo(item, CLASS_NAME_LABEL, img_w, img_h)
+        new_lines.append(line)
+        stats["name_label"] += 1
 
     appended = 0
     if not dry_run and new_lines:
