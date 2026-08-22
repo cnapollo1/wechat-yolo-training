@@ -1,0 +1,14 @@
+{
+  "change": "auto-label-text",
+  "phase": "design",
+  "mode": "compact",
+  "canonical_spec": "openspec",
+  "generated_by": "comet-handoff.sh",
+  "context_hash": "75267f7d9812978c3180f72ba1b76b2657153277039739538a3851296e35b0bd",
+  "files": [
+    { "path": "openspec/changes/auto-label-text/proposal.md", "sha256": "fdb9153cf687d8092d760952d85d997e38a89b9896868fab10293114bb082f80" },
+    { "path": "openspec/changes/auto-label-text/design.md", "sha256": "96b607702ad6c89288cdad368e6dac61f4c700b832698c64538ec49b7b05ef47" },
+    { "path": "openspec/changes/auto-label-text/tasks.md", "sha256": "09d4c90be462ecfd61739e7c15748ce20fc4ee62207e8c93b2001bcff6a27ecd" },
+    { "path": "openspec/changes/auto-label-text/specs/auto-label-text/spec.md", "sha256": "6ab4965680f2449ed7ec68e624888af1e9c79a9723d9b65c3bf33883215658c5" }
+  ]
+}
