@@ -1,0 +1,22 @@
+path: /Users/mac/projects/wechat-yolo-training/chatlist
+train: images/train
+val: images/val
+nc: 17
+names:
+  0: avatar            # 单头像（一张图）
+  1: avatar_group      # 群头像（2-9宫格）
+  2: red_dot           # 红点（无数字）
+  3: unread_count      # 数字角标（红圆含数字）
+  4: nickname          # 会话名称
+  5: wx_work_icon      # 企业微信图标（名称右侧）
+  6: last_message      # 最后一条消息预览
+  7: time_label        # 时间标签
+  8: pinned_icon       # 置顶标志
+  9: mute_icon         # 免打扰铃铛（带斜线）
+  10: title_wechat     # 标题"微信"或"微信(N)"
+  11: search_icon      # 搜索图标（放大镜）
+  12: add_icon         # 添加图标（圆中加号）
+  13: search_bar       # 独立搜索输入框
+  14: wechat_logged_in # 微信已登录
+  15: bottom_nav       # 底部导航栏（微信/通讯录/发现/我）
+  16: collapse_pinned  # 折叠置顶聊天行

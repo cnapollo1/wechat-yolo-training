@@ -34,3 +34,11 @@ sample_output/
 # 系统
 .DS_Store
 .worktrees
+
+# 增补图与备份
+增补图/
+backup_*/
+dataset/labels/
+dataset/images/
+dataset_full/
+label_clean_report.json
