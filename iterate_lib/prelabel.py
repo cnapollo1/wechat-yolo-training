@@ -16,6 +16,33 @@ from . import config, dataset, manifest
 ROOT = config.ROOT
 
 
+def find_title_box(image_path: Path) -> tuple[int, int, int, int] | None:
+    """从截图像素中找标题文字 bbox（y 145–258，x 110–1000，避开箭头/更多图标/企业微信图标）。"""
+    import numpy as np
+
+    with Image.open(image_path) as im:
+        a = np.asarray(im.convert("RGB")).astype(int)
+    if a.shape[0] < 258 or a.shape[1] < 1000:
+        return None
+    band = a[145:258, 110:1000]
+    gray = band.mean(axis=2)
+    sat = band.max(axis=2) - band.min(axis=2)
+    neutral = (gray < 120) & (sat <= 40)  # 灰黑文字（排除蓝色企业微信图标等彩色像素）
+    cols = np.where(neutral.any(axis=0))[0]
+    if len(cols) == 0:
+        return None
+    x_min, x_max = int(cols.min()), int(cols.max())
+    # 文字内部的彩色 emoji 保留；文字右侧的彩色图标（企业微信图标）排除
+    x_idx = np.arange(band.shape[1])[None, :]
+    mask = (gray < 140) & (neutral | ((x_idx >= x_min) & (x_idx <= x_max)))
+    rows = np.where(mask.any(axis=1))[0]
+    cols = np.where(mask.any(axis=0))[0]
+    if len(rows) == 0 or len(cols) == 0:
+        return None
+    return (110 + int(cols.min()), 145 + int(rows.min()),
+            110 + int(cols.max()), 145 + int(rows.max()))
+
+
 def _default_predictor(root: Path, cfg: dict, conf: float):
     weights = Path(root) / cfg["current_model"]
     if not weights.exists():
@@ -65,17 +92,6 @@ def prelabel_round(root: Path = ROOT, round_no: int | None = None,
 
     names = config.load_class_names(root / cfg["dataset_yaml"])
     title_id = next((cid for cid, nm in names.items() if nm == "title_bar"), None)
-    title_box = None
-    if title_id is not None:
-        for cand in (root / "layout_rules.yaml", ROOT / "layout_rules.yaml"):
-            if cand.exists():
-                try:
-                    rules_doc = yaml.safe_load(cand.read_text(encoding="utf-8")) or {}
-                    title_box = (rules_doc.get("classes") or {}).get("title_bar", {}).get("box")
-                except Exception:
-                    title_box = None
-                if title_box:
-                    break
 
     low_conf_boxes = 0
     for img in images:
@@ -92,11 +108,13 @@ def prelabel_round(root: Path = ROOT, round_no: int | None = None,
             lines.append(f"{int(d['cls'])} {xc:.6f} {yc:.6f} {w:.6f} {h:.6f}")
             if float(d.get("conf", 1.0)) < high_conf:
                 low_conf_boxes += 1
-        if title_id is not None and title_box:
-            tx1, ty1, tx2, ty2 = title_box
-            lines.append(
-                f"{title_id} {(tx1 + tx2) / 2 / width:.6f} {(ty1 + ty2) / 2 / height:.6f} "
-                f"{(tx2 - tx1) / width:.6f} {(ty2 - ty1) / height:.6f}")
+        if title_id is not None:
+            tbox = find_title_box(img)
+            if tbox:
+                tx1, ty1, tx2, ty2 = tbox
+                lines.append(
+                    f"{title_id} {(tx1 + tx2) / 2 / width:.6f} {(ty1 + ty2) / 2 / height:.6f} "
+                    f"{(tx2 - tx1) / width:.6f} {(ty2 - ty1) / height:.6f}")
         (labels_dir / f"{img.stem}.txt").write_text(
             "\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
 

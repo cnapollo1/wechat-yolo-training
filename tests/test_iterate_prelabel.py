@@ -38,6 +38,13 @@ class PrelabelTests(unittest.TestCase):
 
 
     def test_prelabel_adds_title_bar(self):
+        from PIL import ImageDraw
+        img_path = self.root / "rounds" / "round-01" / "pending" / "images" / "a.png"
+        with Image.open(img_path) as im:
+            im = im.copy()
+        d = ImageDraw.Draw(im)
+        d.rectangle([150, 170, 600, 225], fill=(10, 10, 10))  # 模拟标题文字
+        im.save(img_path)
         (self.root / "dataset" / "wechat.yaml").write_text("names:\n  0: bubble_text\n  1: title_bar\n")
         m = prelabel.prelabel_round(
             self.root, 1,
@@ -46,6 +53,23 @@ class PrelabelTests(unittest.TestCase):
         lines = (self.root / "rounds" / "round-01" / "pending" / "labels" / "a.txt").read_text().splitlines()
         self.assertEqual(len(lines), 2)
         self.assertTrue(any(l.startswith("1 ") for l in lines))
+        tb = prelabel.find_title_box(img_path)
+        self.assertIsNotNone(tb)
+        self.assertLess(tb[2] - tb[0], 700)  # 只框标题文字，不是整条栏
+        self.assertLess(tb[3] - tb[1], 100)
+
+    def test_title_box_excludes_colored_icon(self):
+        from PIL import ImageDraw
+        img_path = self.root / "rounds" / "round-01" / "pending" / "images" / "a.png"
+        with Image.open(img_path) as im:
+            im = im.copy()
+        d = ImageDraw.Draw(im)
+        d.rectangle([300, 170, 500, 225], fill=(10, 10, 10))  # 标题文字
+        d.rectangle([520, 180, 560, 215], fill=(30, 100, 220))  # 蓝色企业微信图标
+        im.save(img_path)
+        tb = prelabel.find_title_box(img_path)
+        self.assertIsNotNone(tb)
+        self.assertLess(tb[2], 510)  # 不把右侧彩色图标框进来
 
 
 if __name__ == "__main__":

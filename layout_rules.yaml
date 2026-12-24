@@ -14,7 +14,7 @@ classes:
   bubble_voice_self:  {x2: 931, height: 128}
   group_announcement: {box: [17, 292, 1091, 432]}
 
-  title_bar:          {box: [0, 132, 1126, 290]}
+  # title_bar: box 由 prelabel 按标题文字像素动态生成（不再固定整条）
 
 bands:
   status: {y_max: 132}
