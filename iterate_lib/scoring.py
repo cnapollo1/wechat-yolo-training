@@ -60,3 +60,28 @@ def score_signals(sig: dict) -> float:
         + 1.5 * min(sig.get("ocr_miss", 0), 5) / 5
         + 0.5 * min(sig.get("n_near", 0), 5) / 5
     )
+
+
+def score_image(image_path, model, ocr, cfg: dict | None = None):
+    """真实评分包装：YOLO 推理 + RapidOCR → (signals, score)。"""
+    c = cfg or DEFAULT_SELECT_CFG
+    conf = float(c.get("conf", 0.25))
+    result = model.predict(str(image_path), conf=conf, verbose=False)[0]
+    height, width = result.orig_shape
+    detections = []
+    for box in result.boxes:
+        detections.append({
+            "cls": int(box.cls[0]),
+            "conf": float(box.conf[0]),
+            "box": tuple(float(v) for v in box.xyxy[0].tolist()),
+        })
+    ocr_result, _ = ocr(str(image_path))
+    ocr_items = []
+    for item in (ocr_result or []):
+        box = item[0]
+        text = item[1]
+        xs = [float(p[0]) for p in box]
+        ys = [float(p[1]) for p in box]
+        ocr_items.append({"x": sum(xs) / len(xs), "y": sum(ys) / len(ys), "text": str(text)})
+    signals = compute_signals(detections, ocr_items, width, height, c)
+    return signals, score_signals(signals)
