@@ -56,5 +56,77 @@ class ApplyRuleTests(unittest.TestCase):
         self.assertEqual(box, (0.0, 0.0, 1126.0, 2436.0))
 
 
+
+import tempfile
+from PIL import Image
+
+
+class ProcessLabelsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.images = root / "images"
+        self.labels = root / "labels"
+        self.images.mkdir()
+        self.labels.mkdir()
+        self.rules = {
+            "resolution": [1126, 2436],
+            "classes": {"avatar_other": {"x1": 36, "x2": 162, "height": 129}},
+            "bands": {"top": {"y_max": 290}, "input": {"y_min": 2165}},
+            "flag_threshold_px": 12,
+        }
+        self.names = {0: "avatar_other", 9: "other_cls"}
+
+    def _write(self, name, w, h, lines):
+        Image.new("RGB", (w, h), (240, 240, 240)).save(self.images / f"{name}.png")
+        (self.labels / f"{name}.txt").write_text("\n".join(lines) + "\n")
+
+    def test_dry_run_does_not_modify(self):
+        orig = "0 0.084 0.5 0.116 0.053"
+        self._write("a", 1126, 2436, [orig])
+        rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)
+        self.assertEqual(rep["images_scanned"], 1)
+        self.assertEqual(len(rep["items"]), 1)
+        self.assertEqual(rep["items"][0]["class"], "avatar_other")
+        self.assertEqual((self.labels / "a.txt").read_text().strip(), orig)
+
+    def test_apply_writes_fixed_box(self):
+        self._write("a", 1126, 2436, ["0 0.084 0.5 0.116 0.053"])
+        snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=True)
+        parts = (self.labels / "a.txt").read_text().split()
+        xc, yc, w, h = map(float, parts[1:5])
+        x1 = (xc - w / 2) * 1126
+        x2 = (xc + w / 2) * 1126
+        hh = h * 2436
+        self.assertAlmostEqual(x1, 36.0, delta=0.01)
+        self.assertAlmostEqual(x2, 162.0, delta=0.01)
+        self.assertAlmostEqual(hh, 129.0, delta=0.01)
+        self.assertEqual(len(parts), 5)
+
+    def test_non_target_resolution_skipped(self):
+        self._write("b", 100, 100, ["0 0.5 0.5 0.1 0.1"])
+        rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)
+        self.assertEqual(rep["images_skipped_resolution"], 1)
+        self.assertEqual(rep["items"], [])
+
+    def test_unknown_class_untouched(self):
+        line = "9 0.5 0.5 0.2 0.2"
+        self._write("c", 1126, 2436, [line])
+        snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=True)
+        self.assertEqual((self.labels / "c.txt").read_text().strip(), line)
+
+    def test_malformed_line_does_not_crash(self):
+        self._write("d", 1126, 2436, ["0 0.5 0.5", "0 0.084 0.5 0.116 0.053"])
+        rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)
+        self.assertEqual(rep["malformed_lines"], 1)
+        self.assertEqual(len(rep["items"]), 1)
+
+    def test_missing_image_counted(self):
+        (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
+        rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)
+        self.assertEqual(rep["images_missing_image"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
