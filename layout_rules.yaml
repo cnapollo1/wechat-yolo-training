@@ -74,6 +74,22 @@ infer_system_notification:
   pad_x: 8
   pad_y: 6
 
+classify_group_announcement:
+  # 标题栏下方群公告条（左侧黄色喇叭图标）误标成 bubble_text 时纠正
+  enabled: true
+  box: [17, 292, 1091, 432]
+  from: [bubble_text, bubble_text_self]
+  min_overlap: 0.5
+  yellow_min_px: 300
+
+classify_video:
+  # 缩略图上带白色播放按钮（圆环+三角）的图片消息实为视频
+  enabled: true
+  template: layout_assets/video_play_icon.png
+  white_threshold: 225
+  min_ncc: 0.7
+  from: [bubble_image, bubble_image_self]
+
 classify_card:
   # card_share/_self 细分：腾讯会议邀请 / 链接卡片 / 文件卡片 / 群聊邀请 / 纯文字回退（地图位置由 classify_type 处理）
   enabled: true

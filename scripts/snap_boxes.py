@@ -364,6 +364,89 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
     return bool(added_blocks)
 
 
+def classify_group_announcements(entries, rule, class_names, rgb_img, report) -> bool:
+    """群公告条检测：固定条内有黄色喇叭图标且 bubble_text 与条区域重叠 → group_announcement。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    box = rule.get("box") or [17, 292, 1091, 432]
+    bx1, by1, bx2, by2 = [int(round(float(v))) for v in box]
+    bx1 = max(0, bx1); by1 = max(0, by1); bx2 = min(arr.shape[1], bx2); by2 = min(arr.shape[0], by2)
+    if bx2 <= bx1 or by2 <= by1:
+        return False
+    reg = arr[by1:by2, bx1:bx2]
+    r, g, b = reg[:, :, 0], reg[:, :, 1], reg[:, :, 2]
+    yellow = int(((r > 200) & (g > 120) & (b < 80)).sum())
+    if yellow < int(rule.get("yellow_min_px", 300)):
+        return False
+    name_to_id = {v: k for k, v in class_names.items()}
+    target_id = name_to_id.get("group_announcement")
+    if target_id is None:
+        return False
+    banner = [float(bx1), float(by1), float(bx2), float(by2)]
+    from_names = set(rule.get("from") or [])
+    min_ov = float(rule.get("min_overlap", 0.5))
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged") or entry.get("reclassified"):
+            continue
+        if entry.get("name") not in from_names:
+            continue
+        area = max(1.0, _box_area(entry["box"]))
+        if _box_overlap_area(entry["box"], banner) / area >= min_ov:
+            entry["cls_id"] = target_id
+            entry["name"] = "group_announcement"
+            entry["reclassified"] = True
+            report["boxes_reclassified"] += 1
+            changed = True
+    return changed
+
+
+def classify_videos(entries, rule, class_names, rgb_img, report, template) -> bool:
+    """图片气泡中心匹配到白色播放按钮模板 → 改判 bubble_video / bubble_video_self。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None or template is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    white_th = int(rule.get("white_threshold", 225))
+    min_ncc = float(rule.get("min_ncc", 0.7))
+    from_names = set(rule.get("from") or [])
+    name_to_id = {v: k for k, v in class_names.items()}
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged") or entry.get("reclassified"):
+            continue
+        name = entry.get("name")
+        if name not in from_names:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        ix1 = max(0, int(round(x1))); iy1 = max(0, int(round(y1)))
+        ix2 = min(arr.shape[1], int(round(x2))); iy2 = min(arr.shape[0], int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        mask = (arr[iy1:iy2, ix1:ix2].min(axis=2) > white_th).astype(np.float32)
+        score = _template_max(mask, template)
+        if score is None or score < min_ncc:
+            continue
+        target = "bubble_video_self" if str(name).endswith("_self") else "bubble_video"
+        new_id = name_to_id.get(target)
+        if new_id is None:
+            continue
+        entry["cls_id"] = new_id
+        entry["name"] = target
+        entry["reclassified"] = True
+        report["boxes_reclassified"] += 1
+        changed = True
+    return changed
+
+
 def classify_cards(entries, rule, class_names, rgb_img, report, templates) -> bool:
     """card_share/_self 细分：腾讯会议邀请 / 链接卡片 / 文件卡片 / 群聊邀请 / 长文本回退。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -666,6 +749,18 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                     card_templates[section] = arrs
         except Exception:
             card_templates = {}
+    video_rule = rules.get("classify_video") or {}
+    video_template = None
+    if video_rule and video_rule.get("enabled", True) and video_rule.get("template"):
+        try:
+            import numpy as np
+            vp = Path(video_rule["template"])
+            if not vp.is_absolute():
+                vp = Path(__file__).resolve().parents[1] / vp
+            with Image.open(vp) as vim:
+                video_template = (np.asarray(vim.convert("L")) > 127).astype(np.float32)
+        except Exception:
+            video_template = None
     card_tpl_z = card_tpl_norm = None
     card_rule = rules.get("card_share_link_icon") or {}
     if card_rule and card_rule.get("enabled", True) and card_rule.get("template"):
@@ -692,11 +787,15 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         card_cls_enabled = bool(card_cls_rule) and bool(card_cls_rule.get("enabled", True))
         sys_rule = rules.get("infer_system_notification") or {}
         sys_enabled = bool(sys_rule) and bool(sys_rule.get("enabled", True))
+        ga_rule = rules.get("classify_group_announcement") or {}
+        video_rule_img = rules.get("classify_video") or {}
+        extra_rgb = (bool(ga_rule) and bool(ga_rule.get("enabled", True))) or (
+            bool(video_rule_img) and bool(video_rule_img.get("enabled", True)))
         card_rule = rules.get("card_share_link_icon") or {}
         card_enabled = bool(card_rule) and bool(card_rule.get("enabled", True))
         need_pixels = any(rule.get("fit_text_right") for rule in row_rules) or (
             bool(infer_rule) and bool(infer_rule.get("enabled", True))) or card_enabled
-        need_rgb = (bool(classify_rule) and bool(classify_rule.get("enabled", True))) or card_cls_enabled or sys_enabled
+        need_rgb = (bool(classify_rule) and bool(classify_rule.get("enabled", True))) or card_cls_enabled or sys_enabled or extra_rgb
         with Image.open(img_path) as im:
             W, H = im.size
             gray_img = im.convert("L") if need_pixels else None
@@ -710,6 +809,9 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         reclassified = classify_by_color(entries, classify_rule, class_names, rgb_img, report)
         reclassified = classify_cards(entries, card_cls_rule, class_names, rgb_img, report,
                                       card_templates) or reclassified
+        reclassified = classify_group_announcements(entries, ga_rule, class_names, rgb_img, report) or reclassified
+        reclassified = classify_videos(entries, video_rule_img, class_names, rgb_img, report,
+                                       video_template) or reclassified
         merged = merge_row_boxes(entries, row_rules, img_path.name, report, gray_img=gray_img)
         inferred = infer_missing_name_labels(
             entries, infer_rule, class_names, W, H, gray_img, img_path.name, report)

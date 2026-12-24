@@ -444,6 +444,50 @@ class ProcessLabelsTests(unittest.TestCase):
         # 误标 bubble_text 被删
         self.assertFalse(any(int(p[0]) == 0 for p in out))
 
+    def test_group_announcement_and_video_classification(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {0: "bubble_text", 2: "bubble_image", 4: "bubble_video",
+                     10: "bubble_video_self", 19: "group_announcement"}
+            rules = {"resolution": [1126, 2436],
+                     "classes": {"group_announcement": {"box": [17, 292, 1091, 432]}},
+                     "classify_group_announcement": {
+                         "enabled": True, "box": [17, 292, 1091, 432],
+                         "from": ["bubble_text", "bubble_text_self"],
+                         "min_overlap": 0.5, "yellow_min_px": 300},
+                     "classify_video": {
+                         "enabled": True,
+                         "template": str(ROOT / "layout_assets" / "video_play_icon.png"),
+                         "white_threshold": 225, "min_ncc": 0.7,
+                         "from": ["bubble_image", "bubble_image_self"]}}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            # 公告条：白底 + 黄色喇叭，bubble_text 覆盖公告区域
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d = ImageDraw.Draw(im)
+            d.rounded_rectangle([17, 292, 1091, 432], radius=16, fill=(255, 255, 255))
+            d.rectangle([60, 330, 130, 400], fill=(255, 180, 0))
+            im.save(images / "ga.png")
+            (labels / "ga.txt").write_text(yline(0, 190, 299, 1122, 430) + "\n")
+            # 视频：深色画面 + 白色播放按钮
+            tpl = Image.open(ROOT / "layout_assets" / "video_play_icon.png").convert("L")
+            im2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            ImageDraw.Draw(im2).rectangle([193, 600, 625, 1106], fill=(40, 40, 40))
+            white_layer = Image.new("RGB", tpl.size, (255, 255, 255))
+            im2.paste(white_layer, (193 + 141, 600 + 206), tpl.point(lambda v: 255 if v > 127 else 0))
+            im2.save(images / "vid.png")
+            (labels / "vid.txt").write_text(yline(2, 193, 600, 625, 1106) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_reclassified"], 2)
+            ga = (labels / "ga.txt").read_text().split()
+            self.assertEqual(int(ga[0]), 19)
+            self.assertAlmostEqual((float(ga[1]) - float(ga[3]) / 2) * 1126, 17.0, delta=1.0)
+            vid = (labels / "vid.txt").read_text().split()
+            self.assertEqual(int(vid[0]), 4)
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)
