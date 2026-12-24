@@ -12,8 +12,8 @@ from . import config, dataset, manifest
 ROOT = config.ROOT
 
 
-def validate_label_file(path: Path, nc: int) -> tuple[bool, str]:
-    """校验 YOLO label 文件；返回 (ok, reason)。"""
+def validate_label_file(path: Path, nc: int, eps: float = 1e-4) -> tuple[bool, str]:
+    """校验 YOLO label 文件；返回 (ok, reason)。eps 容忍 6 位小数舍入导致的贴边误差。"""
     if not path.exists():
         return False, "missing label"
     lines = [ln.strip() for ln in Path(path).read_text(encoding="utf-8").splitlines() if ln.strip()]
@@ -32,7 +32,8 @@ def validate_label_file(path: Path, nc: int) -> tuple[bool, str]:
             return False, "center out of range"
         if not (0.0 < w <= 1.0 and 0.0 < h <= 1.0):
             return False, "size out of range"
-        if xc - w / 2 < 0 or xc + w / 2 > 1 or yc - h / 2 < 0 or yc + h / 2 > 1:
+        if (xc - w / 2 < -eps or xc + w / 2 > 1 + eps
+                or yc - h / 2 < -eps or yc + h / 2 > 1 + eps):
             return False, "box out of bounds"
     return True, ""
 
@@ -51,7 +52,9 @@ def merge_round(root: Path = ROOT, round_no: int | None = None) -> dict:
     root = Path(root)
     cfg = config.load_config(root)
     if round_no is None:
-        round_no = manifest.next_round_number(root)
+        round_no = manifest.latest_round_number(root)
+        if round_no is None:
+            raise ValueError("没有可用的 round manifest，请先 select")
     m = manifest.load_manifest(root, round_no)
     if m is None:
         raise ValueError(f"round {round_no} 没有 manifest")

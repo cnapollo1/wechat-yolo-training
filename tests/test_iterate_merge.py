@@ -50,5 +50,19 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (self.root / "dataset/images/val").iterdir()), before)
 
 
+    def test_edge_touching_rounded_label_accepted(self):
+        (self.root / "rounds/round-01/pending/labels/new.txt").write_text(
+            "0 0.500000 0.250145 1.000000 0.500291\n")
+        (self.root / "rounds/round-01/pending/labels/dup.txt").unlink()
+        m = merge.merge_round(self.root, 1)
+        self.assertEqual(m["merge"]["added"], 1)
+
+    def test_out_of_bounds_rejected(self):
+        (self.root / "rounds/round-01/pending/labels/new.txt").write_text("0 0.05 0.5 0.2 0.1\n")
+        m = merge.merge_round(self.root, 1)
+        self.assertEqual(m["merge"]["added"], 0)
+        self.assertEqual(len(m["merge"]["rejected"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -86,7 +86,9 @@ def train_round(root: Path = ROOT, round_no: int | None = None,
     root = Path(root)
     cfg = config.load_config(root)
     if round_no is None:
-        round_no = manifest.next_round_number(root)
+        round_no = manifest.latest_round_number(root)
+        if round_no is None:
+            raise ValueError("没有可用的 round manifest，请先 select")
     m = manifest.load_manifest(root, round_no)
     if m is None:
         raise ValueError(f"round {round_no} 没有 manifest")

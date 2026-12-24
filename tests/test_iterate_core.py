@@ -44,5 +44,14 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(dataset.md5_file(d / "a.png"), dataset.md5_file(d / "a.png"))
 
 
+    def test_latest_round_number(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            self.assertIsNone(manifest.latest_round_number(root))
+            manifest.save_manifest(root, 1, {"round": 1})
+            manifest.save_manifest(root, 3, {"round": 3})
+            self.assertEqual(manifest.latest_round_number(root), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

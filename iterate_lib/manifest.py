@@ -39,3 +39,17 @@ def next_round_number(root: Path) -> int:
                 except ValueError:
                     continue
     return (max(nums) + 1) if nums else 1
+
+
+def latest_round_number(root: Path) -> int | None:
+    """最大的、已存在 manifest.json 的轮次号（无则 None）。"""
+    rounds = Path(root) / "rounds"
+    nums: list[int] = []
+    if rounds.exists():
+        for d in rounds.iterdir():
+            if d.is_dir() and d.name.startswith("round-") and (d / "manifest.json").exists():
+                try:
+                    nums.append(int(d.name.split("-", 1)[1]))
+                except ValueError:
+                    continue
+    return max(nums) if nums else None
