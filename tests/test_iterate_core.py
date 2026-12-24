@@ -16,10 +16,14 @@ class CoreTests(unittest.TestCase):
     def test_load_class_names(self):
         names = config.load_class_names(ROOT / "dataset" / "wechat.yaml")
         self.assertEqual(names[0], "bubble_text")
-        self.assertEqual(len(names), 37)
+        self.assertEqual(len(names), 45)
         self.assertEqual(names[31], "share_code")
         self.assertEqual(names[33], "direct_link")
         self.assertEqual(names[35], "map_location")
+        self.assertEqual(names[37], "file_card")
+        self.assertEqual(names[39], "tencent_meeting_card")
+        self.assertEqual(names[41], "group_invite_card")
+        self.assertEqual(names[43], "link_card")
 
     def test_manifest_roundtrip(self):
         with tempfile.TemporaryDirectory() as t:

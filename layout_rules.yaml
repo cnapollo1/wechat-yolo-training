@@ -6,11 +6,11 @@ classes:
   avatar_other:       {x1: 36,  x2: 162,  height: 129}
   avatar_self:        {x1: 958, x2: 1087, height: 130}
   name_label:         {x1: 198}
-  bubble_text:        {x1: 190, height_ladder: [131, 199, 260, 330]}
+  bubble_text:        {x1: 190, height_ladder: [131, 199, 260, 330], max_height_delta: 30}
   bubble_image:       {x1: 193}
   bubble_voice:       {x1: 197, height: 130}
   redpacket:          {x1: 196, width: 703, height: 331}
-  bubble_text_self:   {x2: 930, height_ladder: [129, 261, 674]}
+  bubble_text_self:   {x2: 930, height_ladder: [129, 261, 674], max_height_delta: 30}
   bubble_voice_self:  {x2: 931, height: 128}
   group_announcement: {box: [17, 292, 1091, 432]}
   # 时间戳必须水平居中（非居中判定为误检，直接丢弃）
@@ -51,6 +51,33 @@ classify_type:
   map_location:
     from: [card_share, card_share_self]
     min_pin_px: 300
+
+classify_card:
+  # card_share/_self 细分：腾讯会议邀请 / 链接卡片 / 文件卡片 / 群聊邀请 / 纯文字回退（地图位置由 classify_type 处理）
+  enabled: true
+  meeting:
+    min_blue_px: 1000
+    min_height: 500
+    to: tencent_meeting_card
+  link:
+    template: layout_assets/link_icon_36.png
+    min_ncc: 0.6
+    region_left: 350
+    region_bottom: 160
+    to: link_card
+  file:
+    templates: [layout_assets/file_icon_filled.png, layout_assets/file_icon_dashed.png]
+    min_ncc: 0.55
+    to: file_card
+  group_invite:
+    templates: [layout_assets/group_invite_icon.png]
+    min_ncc: 0.55
+    to: group_invite_card
+  plain_text:
+    max_colored_px: 100
+    max_blue_px: 100
+    min_height: 400
+    to: bubble_text
 
 infer_name_label:
   # 头像（avatar_other）旁边有灰/橙色名称文字但模型漏检时，自动补 name_label

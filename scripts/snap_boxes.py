@@ -199,6 +199,111 @@ def infer_missing_name_labels(entries, rule, class_names, W, H, gray_img, image_
     return added
 
 
+def _template_max(region, tpl):
+    """模板匹配最大归一化相关值；区域过小返回 None。"""
+    import numpy as np
+    if region is None or region.size == 0:
+        return None
+    if region.shape[0] < tpl.shape[0] or region.shape[1] < tpl.shape[1]:
+        return None
+    try:
+        import cv2
+        res = cv2.matchTemplate(region.astype(np.float32), tpl.astype(np.float32),
+                                cv2.TM_CCOEFF_NORMED)
+        value = float(np.nanmax(res))
+        return value if np.isfinite(value) else None
+    except Exception:
+        from numpy.lib.stride_tricks import sliding_window_view
+        tz = tpl - tpl.mean()
+        tn = float(np.sqrt((tz ** 2).sum()))
+        if tn < 1e-6:
+            return None
+        win = sliding_window_view(region.astype(np.float32), tpl.shape)
+        wz = win - win.mean(axis=(2, 3), keepdims=True)
+        num = (wz * tz).sum(axis=(2, 3))
+        den = np.sqrt((wz ** 2).sum(axis=(2, 3))) * tn
+        ncc = np.where(den > 1e-6, num / np.where(den > 1e-6, den, 1.0), -1.0)
+        return float(ncc.max())
+
+
+def classify_cards(entries, rule, class_names, rgb_img, report, templates) -> bool:
+    """card_share/_self 细分：腾讯会议邀请 / 链接卡片 / 文件卡片 / 群聊邀请 / 长文本回退。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    gray = np.asarray(rgb_img.convert("L")).astype(np.float32)
+    name_to_id = {v: k for k, v in class_names.items()}
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged") or entry.get("reclassified"):
+            continue
+        name = entry.get("name")
+        if name not in ("card_share", "card_share_self"):
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        ix1 = max(0, int(round(x1))); iy1 = max(0, int(round(y1)))
+        ix2 = min(arr.shape[1], int(round(x2))); iy2 = min(arr.shape[0], int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        sub = arr[iy1:iy2, ix1:ix2]
+        sg = gray[iy1:iy2, ix1:ix2]
+        r, g, b = sub[:, :, 0], sub[:, :, 1], sub[:, :, 2]
+        sat = sub.max(axis=2) - sub.min(axis=2)
+        colored = int((sat > 35).sum())
+        blue = ((b - r > 25) & (b - r < 90) & (b - g > 12) & (b - g < 65)
+                & (b > 100) & (r < 140))
+        blue_count = int(blue.sum())
+        h = iy2 - iy1
+        target = None
+        meeting = rule.get("meeting") or {}
+        if meeting and blue_count >= int(meeting.get("min_blue_px", 1000)) and h >= int(meeting.get("min_height", 500)):
+            target = meeting.get("to", "tencent_meeting_card")
+        link = rule.get("link") or {}
+        if target is None and link and templates.get("link"):
+            left = int(link.get("region_left", 350))
+            bottom = int(link.get("region_bottom", 160))
+            rx1 = ix1 + 5; rx2 = min(ix2, ix1 + left)
+            ry1 = max(iy1, iy2 - bottom); ry2 = iy2 - 5
+            if rx2 > rx1 and ry2 > ry1:
+                score = _template_max(gray[ry1:ry2, rx1:rx2], templates["link"][0])
+                if score is not None and score >= float(link.get("min_ncc", 0.6)):
+                    target = link.get("to", "link_card")
+        file_cfg = rule.get("file") or {}
+        if target is None and file_cfg and templates.get("file"):
+            best = max((v for v in (_template_max(sg, t) for t in templates["file"]) if v is not None),
+                       default=None)
+            if best is not None and best >= float(file_cfg.get("min_ncc", 0.55)):
+                target = file_cfg.get("to", "file_card")
+        group = rule.get("group_invite") or {}
+        if target is None and group and templates.get("group_invite"):
+            best = max((v for v in (_template_max(sg, t) for t in templates["group_invite"]) if v is not None),
+                       default=None)
+            if best is not None and best >= float(group.get("min_ncc", 0.55)):
+                target = group.get("to", "group_invite_card")
+        plain = rule.get("plain_text") or {}
+        if target is None and plain:
+            if (colored <= int(plain.get("max_colored_px", 100))
+                    and blue_count <= int(plain.get("max_blue_px", 100))
+                    and h >= int(plain.get("min_height", 400))):
+                target = plain.get("to", "bubble_text")
+        if target is None:
+            continue
+        target_name = target + "_self" if str(name).endswith("_self") else target
+        new_id = name_to_id.get(target_name)
+        if new_id is None:
+            continue
+        entry["cls_id"] = new_id
+        entry["name"] = target_name
+        entry["reclassified"] = True
+        report["boxes_reclassified"] += 1
+        changed = True
+    return changed
+
+
 def classify_by_color(entries, rule, class_names, rgb_img, report) -> bool:
     """按气泡/卡片里的蓝色像素形态细分：分享口令 / 直接链接 / 地图位置。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -397,6 +502,31 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         "malformed_lines": 0,
         "items": [],
     }
+    card_cls_rule = rules.get("classify_card") or {}
+    card_templates: dict = {}
+    if card_cls_rule and card_cls_rule.get("enabled", True):
+        try:
+            import numpy as np
+            for section in ("link", "file", "group_invite"):
+                cfg = card_cls_rule.get(section) or {}
+                paths = []
+                if cfg.get("template"):
+                    paths.append(cfg["template"])
+                paths.extend(cfg.get("templates") or [])
+                arrs = []
+                for rel in paths:
+                    tp = Path(rel)
+                    if not tp.is_absolute():
+                        tp = Path(__file__).resolve().parents[1] / tp
+                    try:
+                        with Image.open(tp) as tim:
+                            arrs.append(np.asarray(tim.convert("L")).astype(np.float32))
+                    except Exception:
+                        continue
+                if arrs:
+                    card_templates[section] = arrs
+        except Exception:
+            card_templates = {}
     card_tpl_z = card_tpl_norm = None
     card_rule = rules.get("card_share_link_icon") or {}
     if card_rule and card_rule.get("enabled", True) and card_rule.get("template"):
@@ -419,11 +549,13 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         row_rules = rules.get("row_merge") or []
         infer_rule = rules.get("infer_name_label") or {}
         classify_rule = rules.get("classify_type") or {}
+        card_cls_rule = rules.get("classify_card") or {}
+        card_cls_enabled = bool(card_cls_rule) and bool(card_cls_rule.get("enabled", True))
         card_rule = rules.get("card_share_link_icon") or {}
         card_enabled = bool(card_rule) and bool(card_rule.get("enabled", True))
         need_pixels = any(rule.get("fit_text_right") for rule in row_rules) or (
             bool(infer_rule) and bool(infer_rule.get("enabled", True))) or card_enabled
-        need_rgb = bool(classify_rule) and bool(classify_rule.get("enabled", True))
+        need_rgb = (bool(classify_rule) and bool(classify_rule.get("enabled", True))) or card_cls_enabled
         with Image.open(img_path) as im:
             W, H = im.size
             gray_img = im.convert("L") if need_pixels else None
@@ -435,6 +567,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         lines = label_path.read_text(encoding="utf-8").splitlines()
         entries = _parse_entries(lines, class_names, W, H, report)
         reclassified = classify_by_color(entries, classify_rule, class_names, rgb_img, report)
+        reclassified = classify_cards(entries, card_cls_rule, class_names, rgb_img, report,
+                                      card_templates) or reclassified
         merged = merge_row_boxes(entries, row_rules, img_path.name, report, gray_img=gray_img)
         inferred = infer_missing_name_labels(
             entries, infer_rule, class_names, W, H, gray_img, img_path.name, report)
@@ -567,9 +701,11 @@ def apply_rule(rule, box, img_w, img_h):
         if "height_ladder" in rule:
             cur = y2 - y1
             target = min(rule["height_ladder"], key=lambda v: abs(v - cur))
-            cy = (y1 + y2) / 2.0
-            y1 = cy - float(target) / 2.0
-            y2 = cy + float(target) / 2.0
+            max_delta = rule.get("max_height_delta")
+            if max_delta is None or abs(float(target) - cur) <= float(max_delta):
+                cy = (y1 + y2) / 2.0
+                y1 = cy - float(target) / 2.0
+                y2 = cy + float(target) / 2.0
         if "center_x" in rule:
             dx = float(rule["center_x"]) - (x1 + x2) / 2.0
             x1 += dx

@@ -348,6 +348,71 @@ class ProcessLabelsTests(unittest.TestCase):
             names = [x["image"] for x in rep["card_share_without_icon"]]
             self.assertEqual(names, ["without.png"])
 
+    def test_classify_card_subtypes(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            # 三个 20x20 模板
+            def make_tpl(name, pattern):
+                im = Image.new("L", (20, 20), 255)
+                d = ImageDraw.Draw(im)
+                if pattern == "link":
+                    d.line([2, 16, 16, 4], fill=110, width=3)
+                    d.line([10, 3, 17, 10], fill=110, width=2)
+                elif pattern == "file":
+                    d.rectangle([3, 2, 15, 17], outline=140, width=2)
+                    d.line([4, 5, 12, 5], fill=140)
+                    d.line([4, 9, 12, 9], fill=140)
+                else:
+                    d.rectangle([2, 5, 17, 16], outline=145, width=2)
+                    d.polygon([(5, 14), (9, 9), (13, 14)], outline=145)
+                p = root / f"{name}.png"; im.save(p); return p
+            tpl_link = make_tpl("link", "link")
+            tpl_file = make_tpl("file", "file")
+            tpl_group = make_tpl("group", "group")
+
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "classify_card": {
+                         "enabled": True,
+                         "meeting": {"min_blue_px": 1000, "min_height": 500, "to": "tencent_meeting_card"},
+                         "link": {"template": str(tpl_link), "min_ncc": 0.6,
+                                  "region_left": 400, "region_bottom": 180, "to": "link_card"},
+                         "file": {"templates": [str(tpl_file)], "min_ncc": 0.6, "to": "file_card"},
+                         "group_invite": {"templates": [str(tpl_group)], "min_ncc": 0.6,
+                                          "to": "group_invite_card"},
+                         "plain_text": {"max_colored_px": 100, "max_blue_px": 100,
+                                        "min_height": 400, "to": "bubble_text"},
+                     }}
+            names = {0: "bubble_text", 7: "card_share", 25: "card_share_self",
+                     37: "file_card", 38: "file_card_self", 39: "tencent_meeting_card",
+                     41: "group_invite_card", 43: "link_card"}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            def base():
+                return Image.new("RGB", (1126, 2436), (255, 255, 255))
+            link_tpl_img = Image.open(tpl_link).convert("RGB")
+            file_tpl_img = Image.open(tpl_file).convert("RGB")
+            group_tpl_img = Image.open(tpl_group).convert("RGB")
+
+            im = base(); im.paste(link_tpl_img, (260, 840))
+            im.save(images / "a.png"); (labels / "a.txt").write_text(yline(7, 190, 500, 900, 900) + "\n")
+            im = base(); im.paste(file_tpl_img, (720, 560))
+            im.save(images / "b.png"); (labels / "b.txt").write_text(yline(25, 190, 500, 900, 900) + "\n")
+            im = base(); ImageDraw.Draw(im).rectangle([300, 800, 700, 900], fill=(98, 114, 149))
+            im.save(images / "c.png"); (labels / "c.txt").write_text(yline(7, 190, 500, 900, 1100) + "\n")
+            im = base(); im.paste(group_tpl_img, (740, 700))
+            im.save(images / "d.png"); (labels / "d.txt").write_text(yline(7, 190, 500, 900, 900) + "\n")
+            im = base(); ImageDraw.Draw(im).rectangle([220, 560, 800, 1400], fill=(49, 49, 49))
+            im.save(images / "e.png"); (labels / "e.txt").write_text(yline(7, 190, 500, 900, 1500) + "\n")
+
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_reclassified"], 5)
+            got = {n: int((labels / f"{n}.txt").read_text().split()[0])
+                   for n in ("a", "b", "c", "d", "e")}
+            self.assertEqual(got, {"a": 43, "b": 38, "c": 39, "d": 41, "e": 0})
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)

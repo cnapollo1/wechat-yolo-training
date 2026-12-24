@@ -36,7 +36,15 @@ names:
   34: direct_link_self
   35: map_location
   36: map_location_self
-nc: 37
+  37: file_card
+  38: file_card_self
+  39: tencent_meeting_card
+  40: tencent_meeting_card_self
+  41: group_invite_card
+  42: group_invite_card_self
+  43: link_card
+  44: link_card_self
+nc: 45
 path: /Users/mac/projects/wechat-yolo-training/dataset
 train: images/train
 val: images/val
