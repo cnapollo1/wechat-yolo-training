@@ -1,0 +1,21 @@
+# 微信 iOS 聊天界面几何吸附规则（iPhone 11 Pro 1126×2436 截图实测）
+# 只对 [1126, 2436] 的图片生效；其它分辨率跳过。
+resolution: [1126, 2436]
+
+classes:
+  avatar_other:       {x1: 36,  x2: 162,  height: 129}
+  avatar_self:        {x1: 958, x2: 1087, height: 130}
+  name_label:         {x1: 198}
+  bubble_text:        {x1: 190, height_ladder: [131, 199, 260, 330]}
+  bubble_image:       {x1: 193}
+  bubble_voice:       {x1: 197, height: 130}
+  redpacket:          {x1: 196, width: 703, height: 331}
+  bubble_text_self:   {x2: 930, height_ladder: [129, 261, 674]}
+  bubble_voice_self:  {x2: 931, height: 128}
+  group_announcement: {box: [17, 292, 1091, 432]}
+
+bands:
+  top:   {y_max: 290}
+  input: {y_min: 2165}
+
+flag_threshold_px: 12
