@@ -869,8 +869,14 @@ def check_band(box, bands):
     if "y_max" in status and box[1] < float(status["y_max"]):
         return "status"
     top = bands.get("top") or {}
-    if "y_max" in top and box[1] < float(top["y_max"]):
-        return "top"
+    if "y_max" in top:
+        y_max = float(top["y_max"])
+        if top.get("fully_above"):
+            # 只有整个框都在分隔线以上才丢弃（跨分隔线的首条消息保留）
+            if box[3] <= y_max:
+                return "top"
+        elif box[1] < y_max:
+            return "top"
     inp = bands.get("input") or {}
     if "y_min" in inp and box[3] > float(inp["y_min"]):
         return "input"

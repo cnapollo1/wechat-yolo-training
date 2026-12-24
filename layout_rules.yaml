@@ -116,7 +116,8 @@ overlap_resolve:
 
 bands:
   status: {y_max: 132}
-  top:   {y_max: 290}
+  # 标题栏底部分隔线在 y≈264；只有框完全落在分隔线以上（y2 <= y_max）才丢弃
+  top:   {y_max: 264, fully_above: true}
   input: {y_min: 2165}
 
 flag_threshold_px: 12

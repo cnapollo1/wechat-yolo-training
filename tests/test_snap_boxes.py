@@ -461,6 +461,12 @@ class BandCliTests(unittest.TestCase):
         self.assertEqual(snap_boxes.check_band((36.0, 200.0, 162.0, 330.0), bands), "top")
         self.assertEqual(snap_boxes.check_band((36.0, 2000.0, 162.0, 2300.0), bands), "input")
         self.assertIsNone(snap_boxes.check_band((36.0, 500.0, 162.0, 630.0), bands))
+        # 完全在分隔线以上才丢弃；跨分隔线的首条消息保留
+        bands2 = {"top": {"y_max": 264, "fully_above": True}, "input": {"y_min": 2165}}
+        self.assertEqual(snap_boxes.check_band((36.0, 100.0, 162.0, 264.0), bands2), "top")
+        self.assertIsNone(snap_boxes.check_band((36.0, 100.0, 162.0, 300.0), bands2))
+        self.assertIsNone(snap_boxes.check_band((36.0, 267.0, 162.0, 400.0), bands2))
+        self.assertIsNone(snap_boxes.check_band((190.0, 275.0, 800.0, 402.0), bands2))
 
     def test_build_summary(self):
         items = [
@@ -547,7 +553,8 @@ class BandDropTests(unittest.TestCase):
             rules = {
                 "resolution": [1126, 2436],
                 "classes": {"bubble_text": {"x1": 190}, "title_bar": {"box": [0, 132, 1126, 290]}},
-                "bands": {"status": {"y_max": 132}, "top": {"y_max": 290}, "input": {"y_min": 2165}},
+                "bands": {"status": {"y_max": 132}, "top": {"y_max": 264, "fully_above": True},
+                          "input": {"y_min": 2165}},
                 "flag_threshold_px": 12,
             }
             names = {0: "bubble_text", 1: "title_bar", 2: "timestamp"}
