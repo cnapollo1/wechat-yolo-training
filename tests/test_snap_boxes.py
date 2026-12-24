@@ -413,6 +413,37 @@ class ProcessLabelsTests(unittest.TestCase):
                    for n in ("a", "b", "c", "d", "e")}
             self.assertEqual(got, {"a": 43, "b": 38, "c": 39, "d": 41, "e": 0})
 
+    def test_infer_system_notification_blocks_and_cleanup(self):
+        from PIL import ImageDraw
+        rules = {"resolution": [1126, 2436], "classes": {},
+                 "infer_system_notification": {
+                     "enabled": True, "center_x": 563, "center_tolerance": 12,
+                     "y_min": 290, "y_max": 2165, "x_min": 60, "x_max": 1066,
+                     "luma_min": 120, "luma_max": 215, "sat_max": 60,
+                     "min_line_height": 25, "max_line_height": 75, "min_line_px": 150,
+                     "max_dark_frac": 0.03, "bg_min": 226, "bg_max": 246,
+                     "group_gap": 50, "pad_x": 8, "pad_y": 6}}
+        names = {0: "bubble_text", 11: "system_notification", 14: "timestamp"}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        gray = (170, 170, 170)
+        d.rectangle([430, 320, 696, 360], fill=gray)   # 已有 timestamp 的灰行
+        d.rectangle([330, 500, 796, 540], fill=gray)   # 系统提示块：两行，gap 38
+        d.rectangle([420, 578, 706, 618], fill=gray)
+        d.rectangle([380, 700, 746, 740], fill=gray)   # 另一条单行系统提示
+        self._write("sys", 1126, 2436, [
+            "14 0.5 0.14 0.236 0.017",     # timestamp 覆盖第一行
+            "0 0.5 0.24 0.65 0.08",        # 误标 bubble_text（只含灰字）
+        ])
+        img.save(self.images / "sys.png")
+        rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        self.assertEqual(rep["boxes_system_inferred"], 2)
+        out = [l.split() for l in (self.labels / "sys.txt").read_text().splitlines()]
+        classes = sorted(int(p[0]) for p in out)
+        self.assertEqual(classes, [11, 11, 14])
+        # 误标 bubble_text 被删
+        self.assertFalse(any(int(p[0]) == 0 for p in out))
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)

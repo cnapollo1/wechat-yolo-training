@@ -226,6 +226,144 @@ def _template_max(region, tpl):
         return float(ncc.max())
 
 
+def _box_overlap_area(a, b):
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    return max(0.0, w) * max(0.0, h)
+
+
+def infer_system_notifications(entries, rule, class_names, rgb_img, report, image_name="") -> bool:
+    """按像素自动补检居中灰色系统提示；清除只含灰字的误标 bubble_text。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    sys_id = next((cid for cid, nm in class_names.items() if nm == "system_notification"), None)
+    if sys_id is None:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    H, W = arr.shape[0], arr.shape[1]
+    y0g = int(rule.get("y_min", 290)); y1g = int(rule.get("y_max", 2165))
+    x0g = int(rule.get("x_min", 60)); x1g = int(rule.get("x_max", 1066))
+    sub = arr[y0g:y1g, x0g:x1g]
+    luma = sub.mean(axis=2)
+    sat = sub.max(axis=2) - sub.min(axis=2)
+    mask = ((luma >= float(rule.get("luma_min", 120))) & (luma <= float(rule.get("luma_max", 215)))
+            & (sat <= float(rule.get("sat_max", 60))))
+    rows = mask.sum(axis=1)
+    ys = np.where(rows >= 2)[0]
+    if len(ys) == 0:
+        return False
+    runs = []
+    start = prev = ys[0]
+    for y in ys[1:]:
+        if y - prev > 4:
+            runs.append((start, prev)); start = y
+        prev = y
+    runs.append((start, prev))
+    center_x = float(rule.get("center_x", W / 2.0))
+    center_tol = float(rule.get("center_tolerance", 12))
+    min_h = int(rule.get("min_line_height", 25)); max_h = int(rule.get("max_line_height", 75))
+    min_px = int(rule.get("min_line_px", 150))
+    max_dark = float(rule.get("max_dark_frac", 0.03))
+    bg_min = float(rule.get("bg_min", 226)); bg_max = float(rule.get("bg_max", 246))
+    lines = []
+    for a, b in runs:
+        h = b - a + 1
+        if h < min_h or h > max_h:
+            continue
+        lm = mask[a:b + 1]
+        if int(lm.sum()) < min_px:
+            continue
+        xs = np.where(lm.any(axis=0))[0] + x0g
+        x1, x2 = int(xs.min()), int(xs.max())
+        if abs((x1 + x2) / 2.0 - center_x) > center_tol:
+            continue
+        yy1, yy2 = a + y0g, b + y0g
+        reg = arr[yy1:yy2 + 1, x1:x2 + 1]
+        if float((reg.mean(axis=2) < 100).mean()) > max_dark:
+            continue
+        rowband = arr[yy1:yy2 + 1, x0g:x1g]
+        bright = rowband[rowband.mean(axis=2) > 215]
+        bgmed = float(np.median(bright.mean(axis=1))) if len(bright) else 0.0
+        if not (bg_min <= bgmed <= bg_max):
+            continue
+        lines.append((yy1, yy2, x1, x2))
+    if not lines:
+        return False
+    gap = int(rule.get("group_gap", 50))
+    blocks = []
+    for ln in lines:
+        if blocks and ln[0] - blocks[-1][-1][1] <= gap:
+            blocks[-1].append(ln)
+        else:
+            blocks.append([ln])
+    pad_x = float(rule.get("pad_x", 8)); pad_y = float(rule.get("pad_y", 6))
+    existing_sys = [e for e in entries if not e.get("malformed") and not e.get("merged")
+                    and e.get("name") == "system_notification"]
+    existing_ts = [e for e in entries if not e.get("malformed") and not e.get("merged")
+                   and e.get("name") == "timestamp"]
+    added_blocks = []
+    for block in blocks:
+        x1 = min(l[2] for l in block); x2 = max(l[3] for l in block)
+        y1 = block[0][0]; y2 = block[-1][1]
+        if len(block) == 1:
+            # 单行且与已有 timestamp 重叠 → 是时间戳，跳过
+            if any(_box_overlap_area((x1, y1, x2, y2), t["box"]) > 0 for t in existing_ts):
+                continue
+        if any(_box_overlap_area((x1, y1, x2, y2), e["box"]) /
+               max(1.0, _box_area((x1, y1, x2, y2))) >= 0.3 for e in existing_sys):
+            continue
+        box = [max(0.0, x1 - pad_x), max(0.0, y1 - pad_y),
+               min(float(W), x2 + pad_x), min(float(H), y2 + pad_y)]
+        entry = {"cls_id": sys_id, "name": "system_notification", "box": box,
+                 "raw": "", "inferred_system": True}
+        entries.append(entry)
+        report["boxes_system_inferred"] += 1
+        added_blocks.append((x1, y1, x2, y2))
+        # 多行块若吞掉了误标 timestamp（片段），移除该 timestamp
+        for t in existing_ts:
+            if t.get("merged"):
+                continue
+            area = max(1.0, _box_area(t["box"]))
+            if _box_overlap_area((x1, y1, x2, y2), t["box"]) / area >= 0.5:
+                t["merged"] = True
+                report["boxes_dropped"] += 1
+                report["items"].append({
+                    "image": image_name, "class": "timestamp",
+                    "before": [float(v) for v in t["box"]], "after": None,
+                    "flag": False, "error": None, "band": None,
+                    "dropped": True, "reason": "replaced_by_system_notification",
+                })
+    # 清理只含居中灰字的误标 bubble_text（例如 0015 的 [190,828,1071,1158]）
+    for e in entries:
+        if e.get("malformed") or e.get("merged") or e.get("inferred"):
+            continue
+        if e.get("name") not in ("bubble_text", "bubble_text_self"):
+            continue
+        bx = e["box"]
+        if not any(_box_overlap_area(bx, blk) > 0 for blk in added_blocks):
+            continue
+        ix1 = max(0, int(round(bx[0]))); iy1 = max(0, int(round(bx[1])))
+        ix2 = min(W, int(round(bx[2]))); iy2 = min(H, int(round(bx[3])))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        region = arr[iy1:iy2, ix1:ix2]
+        dark_frac = float((region.mean(axis=2) < 100).mean())
+        if dark_frac <= 0.01:
+            e["merged"] = True
+            report["boxes_dropped"] += 1
+            report["items"].append({
+                "image": image_name, "class": e.get("name"),
+                "before": [float(v) for v in bx], "after": None,
+                "flag": False, "error": None, "band": None,
+                "dropped": True, "reason": "replaced_by_system_notification",
+            })
+    return bool(added_blocks)
+
+
 def classify_cards(entries, rule, class_names, rgb_img, report, templates) -> bool:
     """card_share/_self 细分：腾讯会议邀请 / 链接卡片 / 文件卡片 / 群聊邀请 / 长文本回退。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -495,6 +633,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         "boxes_dropped": 0,
         "boxes_inferred": 0,
         "boxes_reclassified": 0,
+        "boxes_system_inferred": 0,
         "card_share_checked": 0,
         "card_share_without_icon": [],
         "boxes_overlap_dropped": 0,
@@ -551,11 +690,13 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         classify_rule = rules.get("classify_type") or {}
         card_cls_rule = rules.get("classify_card") or {}
         card_cls_enabled = bool(card_cls_rule) and bool(card_cls_rule.get("enabled", True))
+        sys_rule = rules.get("infer_system_notification") or {}
+        sys_enabled = bool(sys_rule) and bool(sys_rule.get("enabled", True))
         card_rule = rules.get("card_share_link_icon") or {}
         card_enabled = bool(card_rule) and bool(card_rule.get("enabled", True))
         need_pixels = any(rule.get("fit_text_right") for rule in row_rules) or (
             bool(infer_rule) and bool(infer_rule.get("enabled", True))) or card_enabled
-        need_rgb = (bool(classify_rule) and bool(classify_rule.get("enabled", True))) or card_cls_enabled
+        need_rgb = (bool(classify_rule) and bool(classify_rule.get("enabled", True))) or card_cls_enabled or sys_enabled
         with Image.open(img_path) as im:
             W, H = im.size
             gray_img = im.convert("L") if need_pixels else None
@@ -572,8 +713,9 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         merged = merge_row_boxes(entries, row_rules, img_path.name, report, gray_img=gray_img)
         inferred = infer_missing_name_labels(
             entries, infer_rule, class_names, W, H, gray_img, img_path.name, report)
+        sys_inferred = infer_system_notifications(entries, sys_rule, class_names, rgb_img, report, img_path.name)
         records = []  # str（原样保留的行）或 box record dict
-        changed = reclassified or merged or inferred
+        changed = reclassified or merged or inferred or sys_inferred
         for entry in entries:
             if entry.get("malformed"):
                 records.append(entry["raw"])
@@ -613,7 +755,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                     continue
             if not rule:
                 out_line = line
-                if entry.get("reclassified") or entry.get("inferred"):
+                if entry.get("reclassified") or entry.get("inferred") or entry.get("inferred_system"):
                     nxc = (x1 + x2) / 2 / W
                     nyc = (y1 + y2) / 2 / H
                     nw = (x2 - x1) / W

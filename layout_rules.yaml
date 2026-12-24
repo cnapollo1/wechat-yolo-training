@@ -52,6 +52,28 @@ classify_type:
     from: [card_share, card_share_self]
     min_pin_px: 300
 
+infer_system_notification:
+  # 自动补检居中灰色系统提示（单行/多行块）；行内间距 ≤50px 合并，块间间距约 62–65px 自动分开
+  enabled: true
+  center_x: 563
+  center_tolerance: 12
+  y_min: 290
+  y_max: 2165
+  x_min: 60
+  x_max: 1066
+  luma_min: 120
+  luma_max: 215
+  sat_max: 60
+  min_line_height: 25
+  max_line_height: 75
+  min_line_px: 150
+  max_dark_frac: 0.03
+  bg_min: 226
+  bg_max: 246
+  group_gap: 50
+  pad_x: 8
+  pad_y: 6
+
 classify_card:
   # card_share/_self 细分：腾讯会议邀请 / 链接卡片 / 文件卡片 / 群聊邀请 / 纯文字回退（地图位置由 classify_type 处理）
   enabled: true
