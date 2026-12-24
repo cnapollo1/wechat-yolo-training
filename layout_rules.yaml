@@ -71,3 +71,11 @@ bands:
   input: {y_min: 2165}
 
 flag_threshold_px: 12
+
+card_share_link_icon:
+  # 卡片分享左下角链接图标检测（模板匹配）；没有图标的卡片列进预标注报告供人工决定是否细分
+  enabled: true
+  template: layout_assets/link_icon_36.png
+  min_ncc: 0.6
+  region_left: 350
+  region_bottom: 160

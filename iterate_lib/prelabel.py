@@ -127,13 +127,15 @@ def prelabel_round(root: Path = ROOT, round_no: int | None = None,
         script = ROOT / "scripts" / "snap_boxes.py"
         rules = ROOT / "layout_rules.yaml"
         if script.exists() and rules.exists():
+            snap_report_path = pending / "snap_report.json"
             proc = subprocess.run(
                 [sys.executable, str(script),
                  "--images", str(pending / "images"),
                  "--labels", str(labels_dir),
                  "--rules", str(rules),
                  "--dataset-yaml", str(root / cfg["dataset_yaml"]),
-                 "--apply"],
+                 "--apply",
+                 "--report", str(snap_report_path)],
                 capture_output=True, text=True,
             )
             if proc.returncode != 0:
@@ -149,6 +151,21 @@ def prelabel_round(root: Path = ROOT, round_no: int | None = None,
     (pending / "chat_types.json").write_text(
         json.dumps(chat_types, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    snap_report: dict = {}
+    snap_report_path = pending / "snap_report.json"
+    if snap_report_path.exists():
+        try:
+            snap_report = json.loads(snap_report_path.read_text(encoding="utf-8"))
+        except Exception:
+            snap_report = {}
+    card_without_icon = snap_report.get("card_share_without_icon") or []
+    card_review = {
+        "checked": int(snap_report.get("card_share_checked", 0)),
+        "without_link_icon": card_without_icon,
+    }
+    (pending / "card_share_review.json").write_text(
+        json.dumps(card_review, ensure_ascii=False, indent=2), encoding="utf-8")
+
     m["prelabel"] = {
         "model": cfg["current_model"],
         "high_conf": high_conf,
@@ -159,6 +176,11 @@ def prelabel_round(root: Path = ROOT, round_no: int | None = None,
         "chat_types": {
             "group": sum(1 for v in chat_types.values() if v == "group"),
             "single": sum(1 for v in chat_types.values() if v == "single"),
+        },
+        "card_share_review": {
+            "checked": card_review["checked"],
+            "without_link_icon": len(card_without_icon),
+            "file": "pending/card_share_review.json",
         },
         "at": datetime.now().isoformat(timespec="seconds"),
     }

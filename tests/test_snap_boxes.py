@@ -316,6 +316,38 @@ class ProcessLabelsTests(unittest.TestCase):
         classes = sorted(int(p[0]) for p in out)
         self.assertEqual(classes, [0, 31, 34, 35])
 
+    def test_card_share_link_icon_review(self):
+        import tempfile
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            # 模板：一段深灰图案
+            tpl = Image.new("L", (20, 20), 255)
+            td = ImageDraw.Draw(tpl)
+            td.line([2, 15, 16, 4], fill=120, width=3)
+            td.line([12, 3, 17, 9], fill=120, width=2)
+            tpl_path = root / "tpl.png"
+            tpl.save(tpl_path)
+
+            def make(img_name, with_icon):
+                im = Image.new("RGB", (1126, 2436), (255, 255, 255))
+                if with_icon:
+                    im.paste(tpl.convert("RGB"), (230, 740))
+                im.save(images / f"{img_name}.png")
+                (labels / f"{img_name}.txt").write_text(
+                    "7 0.484 0.267 0.631 0.123\n")  # card_share 约 [190,500,901,800]
+            make("with", True)
+            make("without", False)
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "card_share_link_icon": {"enabled": True, "template": str(tpl_path),
+                                              "min_ncc": 0.6, "region_left": 200, "region_bottom": 90}}
+            rep = snap_boxes.process_labels(images, labels, rules, {7: "card_share"}, apply=False)
+            self.assertEqual(rep["card_share_checked"], 2)
+            names = [x["image"] for x in rep["card_share_without_icon"]]
+            self.assertEqual(names, ["without.png"])
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)

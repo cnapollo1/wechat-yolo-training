@@ -270,6 +270,49 @@ def classify_by_color(entries, rule, class_names, rgb_img, report) -> bool:
     return changed
 
 
+def _best_ncc(region, tpl_z, tpl_norm):
+    """滑窗归一化互相关最大值；region 过小返回 None。"""
+    import numpy as np
+    from numpy.lib.stride_tricks import sliding_window_view
+    if region.shape[0] <= tpl_z.shape[0] or region.shape[1] <= tpl_z.shape[1]:
+        return None
+    win = sliding_window_view(region, tpl_z.shape)
+    wz = win - win.mean(axis=(2, 3), keepdims=True)
+    num = (wz * tpl_z).sum(axis=(2, 3))
+    den = np.sqrt((wz ** 2).sum(axis=(2, 3))) * tpl_norm
+    ncc = np.where(den > 1e-6, num / np.where(den > 1e-6, den, 1.0), -1.0)
+    return float(ncc.max())
+
+
+def review_card_share_icons(records, rule, gray_img, image_name, report, tpl_z, tpl_norm):
+    """检查 card_share 左下角是否有链接图标；没有的记入报告供人工判断是否细分分类。"""
+    if not rule or not rule.get("enabled", True) or gray_img is None or tpl_z is None:
+        return
+    import numpy as np
+    gray = np.asarray(gray_img).astype(float)
+    min_ncc = float(rule.get("min_ncc", 0.6))
+    left_span = int(rule.get("region_left", 350))
+    bottom_span = int(rule.get("region_bottom", 160))
+    for rec in records:
+        if rec.get("overlap_dropped") or rec.get("name") not in ("card_share", "card_share_self"):
+            continue
+        report["card_share_checked"] += 1
+        x1, y1, x2, y2 = rec["box"]
+        rx1 = max(0, int(round(x1)) + 5)
+        rx2 = min(gray.shape[1], int(round(x1)) + left_span)
+        ry1 = max(0, int(round(y2)) - bottom_span)
+        ry2 = min(gray.shape[0], int(round(y2)) - 5)
+        region = gray[ry1:ry2, rx1:rx2] if rx2 > rx1 and ry2 > ry1 else np.zeros((0, 0))
+        best = _best_ncc(region, tpl_z, tpl_norm)
+        if best is not None and best >= min_ncc:
+            continue
+        report["card_share_without_icon"].append({
+            "image": image_name, "class": rec["name"],
+            "box": [round(float(v), 1) for v in rec["box"]],
+            "ncc": round(best, 3) if best is not None else None,
+        })
+
+
 def _box_area(box):
     return max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
 
@@ -347,11 +390,27 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         "boxes_dropped": 0,
         "boxes_inferred": 0,
         "boxes_reclassified": 0,
+        "card_share_checked": 0,
+        "card_share_without_icon": [],
         "boxes_overlap_dropped": 0,
         "boxes_merged": 0,
         "malformed_lines": 0,
         "items": [],
     }
+    card_tpl_z = card_tpl_norm = None
+    card_rule = rules.get("card_share_link_icon") or {}
+    if card_rule and card_rule.get("enabled", True) and card_rule.get("template"):
+        try:
+            import numpy as np
+            tpath = Path(card_rule["template"])
+            if not tpath.is_absolute():
+                tpath = Path(__file__).resolve().parents[1] / tpath
+            with Image.open(tpath) as tim:
+                tarr = np.asarray(tim.convert("L")).astype(float)
+            card_tpl_z = tarr - tarr.mean()
+            card_tpl_norm = float(np.sqrt((card_tpl_z ** 2).sum()))
+        except Exception:
+            card_tpl_z = card_tpl_norm = None
     for label_path in sorted(labels_dir.glob("*.txt")):
         img_path = _find_image(images_dir, label_path.stem)
         if img_path is None:
@@ -360,8 +419,10 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         row_rules = rules.get("row_merge") or []
         infer_rule = rules.get("infer_name_label") or {}
         classify_rule = rules.get("classify_type") or {}
+        card_rule = rules.get("card_share_link_icon") or {}
+        card_enabled = bool(card_rule) and bool(card_rule.get("enabled", True))
         need_pixels = any(rule.get("fit_text_right") for rule in row_rules) or (
-            bool(infer_rule) and bool(infer_rule.get("enabled", True)))
+            bool(infer_rule) and bool(infer_rule.get("enabled", True))) or card_enabled
         need_rgb = bool(classify_rule) and bool(classify_rule.get("enabled", True))
         with Image.open(img_path) as im:
             W, H = im.size
@@ -468,6 +529,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         box_records = [r for r in records if isinstance(r, dict)]
         if resolve_overlaps(box_records, rules.get("overlap_resolve"), img_path.name, report):
             changed = True
+        review_card_share_icons(box_records, card_rule, gray_img, img_path.name, report,
+                                card_tpl_z, card_tpl_norm)
         out_lines = []
         for rec in records:
             if isinstance(rec, str):
