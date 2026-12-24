@@ -69,7 +69,29 @@ YOLO 自动预标和人工标注里，同类元素的坐标不统一（框边界
 - **顶栏带**：y ∈ [0, ~290]（状态栏 + 导航栏；group_announcement 从 y=292 起）
 - **输入栏带**：y ∈ [~2165, 2436]（"可按住 转文字" y=2238；误检框 2165–2307）
 
-### 3.4 已知缺口 / 注意
+### 3.4 文本气泡高度（按行数，也是固定值）
+
+同批 38 张截图测量（`bubble_text` 对方 / `bubble_text_self` 自己）：
+
+| 行数 | `bubble_text` 高度 | `bubble_text_self` 高度 |
+|---|---|---|
+| 1 行 | ~131（129–134，n=16） | 129（n=3） |
+| 2 行 | ~199（195–202，n=20） | — |
+| 3 行 | ~259–260（259–261，n=8） | 261（n=3） |
+| 4 行 | ~330（330–331，n=8） | — |
+| 9 行 | — | 674（n=3） |
+
+- 规律：高度 ≈ 131 + (行数−1) × 68（9 行：131 + 8×68 = 675 ≈ 674 ✓）
+- 引用气泡/引用块 1 行高度 ≈ 106–108（3 条同源样本，待补采确认）
+
+### 3.5 其它固定尺寸（实测 / 待补）
+
+- **红包/转账卡片**：实测 3 张转账卡片（旧模型判为 `redpacket`）`w≈703`（700–704）× `h≈331`（330–332），x1≈196–197，x2≈897–899 → **宽高固定**
+- **语音消息** `bubble_voice`：高 ≈ 129–131（同 1 行文本气泡）；**宽度随语音时长变化**（461 / 507），不固定
+- **语音通话记录 / 视频通话记录**：38 张样本 **0 条** → 用户确认「高度固定」，具体值待补采
+- `bubble_video` / `sticker` / `bubble_quote` 等样本 0 或过少 → 待补
+
+### 3.6 已知缺口 / 注意
 
 - 数值来自旧 Android 模型在 iOS 截图上的推理 → 有 ±2–3px 回归抖动；canonical 值后续用精标校准一次
 - `quote` / `bubble_quote_self`：38 张里 **0 条样本** → 规则留空，待补采后加（用户已确认「对方 x1 / 自己 x2 固定」）
@@ -96,16 +118,18 @@ classes:
   avatar_other:       {x1: 36,  x2: 162,  height: 129}
   avatar_self:        {x1: 958, x2: 1087, height: 130}
   name_label:         {x1: 198}
-  bubble_text:        {x1: 190}
+  bubble_text:        {x1: 190, height_ladder: [131, 199, 260, 330]}
   bubble_image:       {x1: 193}
-  bubble_voice:       {x1: 197}
-  redpacket:          {x1: 196}
-  bubble_text_self:   {x2: 930}
-  bubble_voice_self:  {x2: 931}
+  bubble_voice:       {x1: 197, height: 130}
+  redpacket:          {x1: 196, width: 703, height: 331}
+  bubble_text_self:   {x2: 930, height_ladder: [129, 261, 674]}
+  bubble_voice_self:  {x2: 931, height: 128}
   group_announcement: {box: [17, 292, 1091, 432]}
   # timestamp:        {center_x: 563}   # 可选；默认不启用
-  # bubble_quote:     {x1: TBD}         # 待补采
-  # bubble_quote_self:{x2: TBD}
+  # bubble_quote:     {x1: TBD, ...}      # 待补采（用户确认 x1 固定；1 行高≈106–108）
+  # bubble_quote_self:{x2: TBD, ...}
+  # call_record:      {x1: TBD, height: TBD}  # 高度固定，待补样本
+  # call_record_self: {x2: TBD, height: TBD}
 
 # 固定带（只做校验告警，不吸附）
 bands:
@@ -127,6 +151,8 @@ flag_threshold_px: 12
 | `height` | 保持中心 y：`y1=cy-v/2, y2=cy+v/2` |
 | `box` | `[x1,y1,x2,y2]` 全部写死（`group_announcement`） |
 | `center_x` | `cx := value`，整框水平平移使中心对齐 |
+| `height_ladder` | 取与当前高度最接近的阶梯值，保持中心 y 调整高度（1/2/3/4 行）；偏差超阈值时标 flag（仍吸附） |
+| `width` | 宽度固定：同时给 x1 → `x2 = x1 + value`；同时给 x2 → `x1 = x2 − value` |
 
 - 多字段同时给出：按 `x1 → x2 → height` 顺序依次应用
 - 应用后 clamp 到图内；若 `w≤0` 或 `h≤0` → 丢弃该框并在报告标 `error`
@@ -149,8 +175,14 @@ python3 scripts/snap_boxes.py \
 ### 5.4 与预标流程衔接
 
 - 迭代训练工具 prelabel 步骤（产 YOLO txt 之后）调用 `snap_boxes.py --apply`（接口约定，具体挂接在迭代工具那侧）
-- 也可独立在现有 dataset 上整定：先 `--dry-run` 看报告，再 `--apply`
-- 现状 `prelabel_combined.py` 的输出 labels 可接同一脚本
+- 独立运行：对 1126×2436 的 labels 目录先 `--dry-run` 看报告，再 `--apply`
+- `MHXY/OCR/prelabel_combined.py`（在 MHXY 仓库）的输出 labels 可接同一脚本
+
+### 5.4.1 作用范围（已定）
+
+- **v1 仅作用于 1126×2436 的 iOS 新数据**（`pool/raw` / `rounds/*/pending/labels` 等）
+- 旧 dataset（953×1819、491×883，源自 Android 裁剪）**不改动**；脚本按图片尺寸分流，尺寸不匹配的跳过并计数
+- 验收用的「有规则标签」样本：由构建者用 v12 模型对 `pool/raw` 跑一遍预标生成临时 labels（放临时目录，不入 dataset）
 
 ### 5.5 校验（附带）
 
@@ -167,8 +199,8 @@ python3 scripts/snap_boxes.py \
 
 ## 7. 验收思路
 
-- `--dry-run` 能在现有 labels 上跑通并输出偏差报告
-- `--apply` 后所有有规则的类别的框满足固定值（误差 0）
+- `--dry-run` 能在 1126×2436 测试 labels（v12 模型对 `pool/raw` 预标生成的临时 labels）上跑通并输出偏差报告
+- `--apply` 后所有有规则的类别的框满足固定值（误差 0）；1/2/3/4 行 `bubble_text` 高度吸附到 ladder 值（131/199/260/330）
 - 不带 `--apply` 不写文件
 - 非 1126×2436 的图被跳过并在报告里计数
 - 越界/非法框被丢弃并报告
