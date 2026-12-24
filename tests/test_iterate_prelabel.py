@@ -37,5 +37,16 @@ class PrelabelTests(unittest.TestCase):
             prelabel.prelabel_round(self.root, 1, predictor=lambda p: [], snap=False)
 
 
+    def test_prelabel_adds_title_bar(self):
+        (self.root / "dataset" / "wechat.yaml").write_text("names:\n  0: bubble_text\n  1: title_bar\n")
+        m = prelabel.prelabel_round(
+            self.root, 1,
+            predictor=lambda p: [{"cls": 0, "conf": 0.9, "xyxy": [190, 300, 600, 431]}],
+            snap=False)
+        lines = (self.root / "rounds" / "round-01" / "pending" / "labels" / "a.txt").read_text().splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(any(l.startswith("1 ") for l in lines))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -209,5 +209,32 @@ class BandCliTests(unittest.TestCase):
             self.assertNotEqual(r.returncode, 0)
 
 
+class BandDropTests(unittest.TestCase):
+    def test_band_drop_except_title_bar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            Image.new("RGB", (1126, 2436), (240, 240, 240)).save(images / "a.png")
+            (labels / "a.txt").write_text(
+                "0 0.5 0.02 0.5 0.02\n"     # bubble_text 在顶栏带 → 丢弃
+                "0 0.5 0.95 0.5 0.02\n"     # bubble_text 在输入栏带 → 丢弃
+                "1 0.5 0.08 1.0 0.06\n"     # title_bar → 保留
+                "2 0.5 0.02 0.3 0.02\n"     # 无规则的 timestamp 在顶栏带 → 丢弃
+                "0 0.5 0.5 0.5 0.05\n")     # 正常区域 → 保留
+            rules = {
+                "resolution": [1126, 2436],
+                "classes": {"bubble_text": {"x1": 190}, "title_bar": {"box": [0, 132, 1126, 290]}},
+                "bands": {"status": {"y_max": 132}, "top": {"y_max": 290}, "input": {"y_min": 2165}},
+                "flag_threshold_px": 12,
+            }
+            names = {0: "bubble_text", 1: "title_bar", 2: "timestamp"}
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_dropped"], 3)
+            lines = (labels / "a.txt").read_text().splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertTrue(any(l.startswith("1 ") for l in lines))
+
+
 if __name__ == "__main__":
     unittest.main()

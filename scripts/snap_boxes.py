@@ -46,6 +46,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         "boxes_ruled": 0,
         "boxes_flagged": 0,
         "boxes_error": 0,
+        "boxes_dropped": 0,
         "malformed_lines": 0,
         "items": [],
     }
@@ -78,15 +79,26 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                 continue
             report["boxes_total"] += 1
             name = class_names.get(cls_id)
+            x1 = (xc - w / 2) * W
+            y1 = (yc - h / 2) * H
+            x2 = (xc + w / 2) * W
+            y2 = (yc + h / 2) * H
+            pre_band = check_band((x1, y1, x2, y2), bands)
+            if pre_band is not None and name != "title_bar":
+                report["boxes_dropped"] += 1
+                report["items"].append({
+                    "image": img_path.name, "class": name,
+                    "before": [x1, y1, x2, y2], "after": None,
+                    "flag": False, "error": None,
+                    "band": pre_band, "dropped": True,
+                })
+                changed = True
+                continue
             rule = rule_classes.get(name) if name is not None else None
             if not rule:
                 out_lines.append(line)
                 continue
             report["boxes_ruled"] += 1
-            x1 = (xc - w / 2) * W
-            y1 = (yc - h / 2) * H
-            x2 = (xc + w / 2) * W
-            y2 = (yc + h / 2) * H
             newbox, err = apply_rule(rule, (x1, y1, x2, y2), W, H)
             if err:
                 report["boxes_error"] += 1
@@ -103,12 +115,18 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             flag = delta > threshold
             if flag:
                 report["boxes_flagged"] += 1
+            band = check_band((nbx1, nby1, nbx2, nby2), bands)
+            drop = band is not None and name != "title_bar"
             report["items"].append({
                 "image": img_path.name, "class": name,
                 "before": [x1, y1, x2, y2], "after": [nbx1, nby1, nbx2, nby2],
                 "flag": flag, "error": None,
-                "band": check_band((nbx1, nby1, nbx2, nby2), bands),
+                "band": band, "dropped": drop,
             })
+            if drop:
+                report["boxes_dropped"] += 1
+                changed = True
+                continue
             nxc = (nbx1 + nbx2) / 2 / W
             nyc = (nby1 + nby2) / 2 / H
             nw = (nbx2 - nbx1) / W
@@ -162,9 +180,12 @@ def apply_rule(rule, box, img_w, img_h):
 
 
 def check_band(box, bands):
-    """检查框是否落在固定带内；返回 "top" / "input" / None。"""
+    """检查框是否落在固定带内；返回 "status" / "top" / "input" / None。"""
     if not bands:
         return None
+    status = bands.get("status") or {}
+    if "y_max" in status and box[1] < float(status["y_max"]):
+        return "status"
     top = bands.get("top") or {}
     if "y_max" in top and box[1] < float(top["y_max"]):
         return "top"
@@ -204,7 +225,8 @@ def main(argv=None) -> int:
         report["summary"] = build_summary(report["items"])
         print(
             f"[snap] images={report['images_scanned']} boxes={report['boxes_total']} "
-            f"ruled={report['boxes_ruled']} flagged={report['boxes_flagged']} errors={report['boxes_error']}"
+            f"ruled={report['boxes_ruled']} flagged={report['boxes_flagged']} "
+            f"dropped={report['boxes_dropped']} errors={report['boxes_error']}"
         )
         if args.report:
             Path(args.report).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

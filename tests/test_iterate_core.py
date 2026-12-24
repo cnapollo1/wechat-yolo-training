@@ -16,7 +16,7 @@ class CoreTests(unittest.TestCase):
     def test_load_class_names(self):
         names = config.load_class_names(ROOT / "dataset" / "wechat.yaml")
         self.assertEqual(names[0], "bubble_text")
-        self.assertEqual(len(names), 30)
+        self.assertEqual(len(names), 31)
 
     def test_manifest_roundtrip(self):
         with tempfile.TemporaryDirectory() as t:

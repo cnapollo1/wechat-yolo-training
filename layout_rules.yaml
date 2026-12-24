@@ -14,7 +14,10 @@ classes:
   bubble_voice_self:  {x2: 931, height: 128}
   group_announcement: {box: [17, 292, 1091, 432]}
 
+  title_bar:          {box: [0, 132, 1126, 290]}
+
 bands:
+  status: {y_max: 132}
   top:   {y_max: 290}
   input: {y_min: 2165}
 

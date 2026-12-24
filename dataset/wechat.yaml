@@ -29,7 +29,8 @@ names:
   27: transfer_self
   28: call_record_self
   29: sticker_self
-nc: 30
+  30: title_bar
+nc: 31
 path: /Users/mac/projects/wechat-yolo-training/dataset
 train: images/train
 val: images/val
