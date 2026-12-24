@@ -225,6 +225,54 @@ class ProcessLabelsTests(unittest.TestCase):
         yc, h = float(texts[0][2]), float(texts[0][4])
         self.assertAlmostEqual((yc - h / 2) * 2436, 350.0, delta=1.0)
 
+    def test_infer_name_label_next_to_avatar(self):
+        from PIL import ImageDraw
+        rules = dict(self.rules)
+        rules["classes"] = {"avatar_other": {"x1": 36, "x2": 162, "height": 129},
+                            "name_label": {"x1": 198}}
+        rules["infer_name_label"] = {"enabled": True, "x1": 198, "pad_top": 10,
+                                     "pad_bottom": 13, "pad_right": 3}
+        names = {12: "avatar_other", 13: "name_label", 0: "bubble_text"}
+        def yline(cls, x1, y1, x2, y2):
+            return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+        # 群聊：头像 + 名称文字 + 气泡；名称未检出
+        self._write("nm", 1126, 2436, [
+            yline(12, 36, 400, 162, 529),
+            yline(0, 190, 455, 900, 650),
+        ])
+        img_path = self.images / "nm.png"
+        with Image.open(img_path) as im:
+            im = im.copy()
+        d = ImageDraw.Draw(im)
+        d.rectangle([205, 402, 600, 438], fill=(120, 120, 120))  # 名称文字
+        im.save(img_path)
+        rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        self.assertEqual(rep["boxes_inferred"], 1)
+        lines = [l.split() for l in (self.labels / "nm.txt").read_text().splitlines()]
+        nls = [p for p in lines if int(p[0]) == 13]
+        self.assertEqual(len(nls), 1)
+        xc, yc, w, h = map(float, nls[0][1:])
+        x1 = (xc - w / 2) * 1126; x2 = (xc + w / 2) * 1126
+        y1 = (yc - h / 2) * 2436; y2 = (yc + h / 2) * 2436
+        self.assertAlmostEqual(x1, 198.0, delta=0.5)
+        self.assertAlmostEqual(x2, 603.0, delta=1.5)
+        self.assertAlmostEqual(y1, 392.0, delta=1.5)
+        self.assertAlmostEqual(y2, 451.0, delta=1.5)
+        # 单聊：头像和气泡同一行，没有名称，不应补
+        self._write("single", 1126, 2436, [
+            yline(12, 36, 400, 162, 529),
+            yline(0, 190, 401, 900, 600),
+        ])
+        img2 = self.images / "single.png"
+        with Image.open(img2) as im:
+            im = im.copy()
+        d = ImageDraw.Draw(im)
+        d.rectangle([210, 430, 700, 470], fill=(20, 20, 20))  # 气泡内文字
+        im.save(img2)
+        snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        single_lines = [l.split() for l in (self.labels / "single.txt").read_text().splitlines()]
+        self.assertFalse(any(int(p[0]) == 13 for p in single_lines))
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)

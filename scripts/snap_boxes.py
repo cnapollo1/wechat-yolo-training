@@ -138,6 +138,67 @@ def merge_row_boxes(entries, row_rules, image_name, report, gray_img=None) -> bo
     return changed
 
 
+def infer_missing_name_labels(entries, rule, class_names, W, H, gray_img, image_name, report) -> bool:
+    """头像旁边有发送者名称文字但未检出 name_label 时，按文字像素自动补框。"""
+    if not rule or not rule.get("enabled", True) or gray_img is None:
+        return False
+    name_id = next((cid for cid, nm in class_names.items() if nm == "name_label"), None)
+    if name_id is None:
+        return False
+    avatars = [e for e in entries if not e.get("malformed") and not e.get("merged")
+               and e.get("name") == "avatar_other"]
+    name_labels = [e for e in entries if not e.get("malformed") and not e.get("merged")
+                   and e.get("name") == "name_label"]
+    msg_exclude = {"avatar_other", "avatar_self", "name_label", "timestamp", "title_bar",
+                   "group_announcement", "notification_banner", "system_notification", "unread_badge"}
+    x1_default = float(rule.get("x1", 198))
+    left = int(rule.get("x_min", 190))
+    right = int(min(W, float(rule.get("x_max", 1060))))
+    min_pixels = int(rule.get("min_text_pixels", 30))
+    added = False
+    for av in avatars:
+        ax1, ay1, ax2, ay2 = av["box"]
+        if any(nl["box"][3] >= ay1 - 40 and nl["box"][1] <= ay1 + 70 for nl in name_labels):
+            continue
+        msg_top = min(
+            (e["box"][1] for e in entries
+             if not e.get("malformed") and not e.get("merged")
+             and e.get("name") not in msg_exclude
+             and e["box"][0] < 400 and e["box"][3] > ay1 and e["box"][1] < ay1 + 120),
+            default=None,
+        )
+        y0 = int(max(0, ay1 - 18))
+        upper = ay1 + 50
+        if msg_top is not None:
+            upper = min(upper, msg_top - 2)
+        y1 = int(min(H - 1, upper))
+        if y1 <= y0 or right <= left:
+            continue
+        crop = gray_img.crop((left, y0, right, y1)).point(lambda v: 255 if v < 205 else 0)
+        bbox = crop.getbbox()
+        if bbox is None:
+            continue
+        tw = bbox[2] - bbox[0]
+        th = bbox[3] - bbox[1]
+        if tw < 20 or th < 12 or crop.histogram()[255] < min_pixels:
+            continue
+        tx2 = left + bbox[2]
+        ty1 = y0 + bbox[1]
+        ty2 = y0 + bbox[3]
+        box = [
+            x1_default,
+            max(0.0, ty1 - float(rule.get("pad_top", 10))),
+            min(float(W), tx2 + float(rule.get("pad_right", 3))),
+            min(float(H), ty2 + float(rule.get("pad_bottom", 13))),
+        ]
+        entry = {"cls_id": name_id, "name": "name_label", "box": box, "raw": "", "inferred": True}
+        entries.append(entry)
+        name_labels.append(entry)
+        report["boxes_inferred"] = report.get("boxes_inferred", 0) + 1
+        added = True
+    return added
+
+
 def _box_area(box):
     return max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
 
@@ -213,6 +274,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         "boxes_flagged": 0,
         "boxes_error": 0,
         "boxes_dropped": 0,
+        "boxes_inferred": 0,
         "boxes_overlap_dropped": 0,
         "boxes_merged": 0,
         "malformed_lines": 0,
@@ -224,7 +286,9 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             report["images_missing_image"] += 1
             continue
         row_rules = rules.get("row_merge") or []
-        need_pixels = any(rule.get("fit_text_right") for rule in row_rules)
+        infer_rule = rules.get("infer_name_label") or {}
+        need_pixels = any(rule.get("fit_text_right") for rule in row_rules) or (
+            bool(infer_rule) and bool(infer_rule.get("enabled", True)))
         with Image.open(img_path) as im:
             W, H = im.size
             gray_img = im.convert("L") if need_pixels else None
@@ -235,8 +299,10 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         lines = label_path.read_text(encoding="utf-8").splitlines()
         entries = _parse_entries(lines, class_names, W, H, report)
         merged = merge_row_boxes(entries, row_rules, img_path.name, report, gray_img=gray_img)
+        inferred = infer_missing_name_labels(
+            entries, infer_rule, class_names, W, H, gray_img, img_path.name, report)
         records = []  # str（原样保留的行）或 box record dict
-        changed = merged
+        changed = merged or inferred
         for entry in entries:
             if entry.get("malformed"):
                 records.append(entry["raw"])

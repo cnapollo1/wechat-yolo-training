@@ -25,6 +25,14 @@ row_merge:
     min_y_overlap: 0.5
     fit_text_right: true   # 合并后按该行文字像素右边界扩展 x2（长昵称）
 
+infer_name_label:
+  # 头像（avatar_other）旁边有灰/橙色名称文字但模型漏检时，自动补 name_label
+  enabled: true
+  x1: 198
+  pad_top: 10
+  pad_bottom: 13
+  pad_right: 3
+
 overlap_resolve:
   # 分类不能叠加：重叠达到阈值时只保留外层/更具体的框（bubble_text 等通用类让位）
   min_overlap: 0.8
