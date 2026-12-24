@@ -82,6 +82,16 @@ classify_group_announcement:
   min_overlap: 0.5
   yellow_min_px: 300
 
+classify_screenshot_bubble:
+  # 气泡内文字字号异常小（截图/表格图被误识别为文本）→ 改判 bubble_image/_self
+  enabled: true
+  from: [bubble_text, bubble_text_self]
+  luma_threshold: 180
+  min_components: 8
+  max_glyph_height: 16
+  expand_px: 30
+  bg_tolerance: 12
+
 classify_video:
   # 缩略图上带白色播放按钮（圆环+三角）的图片消息实为视频
   enabled: true

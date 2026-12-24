@@ -406,6 +406,84 @@ def classify_group_announcements(entries, rule, class_names, rgb_img, report) ->
     return changed
 
 
+def classify_screenshot_bubbles(entries, rule, class_names, rgb_img, report) -> bool:
+    """文字气泡里字号异常小（截图/表格）→ 改判 bubble_image / bubble_image_self，并按像素内容修正框。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+        import cv2
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    H, W = arr.shape[0], arr.shape[1]
+    gray = np.asarray(rgb_img.convert("L")).astype(int)
+    name_to_id = {v: k for k, v in class_names.items()}
+    from_names = set(rule.get("from") or [])
+    luma_th = int(rule.get("luma_threshold", 180))
+    min_comp = int(rule.get("min_components", 8))
+    max_gh = float(rule.get("max_glyph_height", 16))
+    expand = int(rule.get("expand_px", 30))
+    bg_tol = float(rule.get("bg_tolerance", 12))
+    avatars_self = [e for e in entries if not e.get("malformed") and not e.get("merged")
+                    and e.get("name") == "avatar_self"]
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged") or entry.get("reclassified"):
+            continue
+        name = entry.get("name")
+        if name not in from_names:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        ix1 = max(0, int(round(x1))); iy1 = max(0, int(round(y1)))
+        ix2 = min(W, int(round(x2))); iy2 = min(H, int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        sub_gray = gray[iy1:iy2, ix1:ix2]
+        dark = (sub_gray < luma_th).astype(np.uint8)
+        num, _lab, stats, _cent = cv2.connectedComponentsWithStats(dark, 8)
+        heights = [int(stats[i, cv2.CC_STAT_HEIGHT]) for i in range(1, num)
+                   if int(stats[i, cv2.CC_STAT_AREA]) >= 4]
+        if len(heights) < min_comp or max(heights) > max_gh:
+            continue
+        # 判断是否自己发的：有 avatar_self 在纵向重叠
+        is_self = str(name).endswith("_self") or any(
+            min(y2, e["box"][3]) - max(y1, e["box"][1]) > 20 for e in avatars_self)
+        target = "bubble_image_self" if is_self else "bubble_image"
+        new_id = name_to_id.get(target)
+        if new_id is None:
+            continue
+        # 用像素内容 bbox 修正被气泡规则拉偏的框（排除其它已有框区域）
+        rx1 = max(0, ix1 - expand); ry1 = max(0, iy1 - expand)
+        rx2 = min(W, ix2 + expand); ry2 = min(H, iy2 + expand)
+        patch = arr[ry1:ry2, rx1:rx2]
+        corner = arr[min(H - 1, iy1 + 6), min(W - 1, ix1 + 6)]
+        bg_luma = float(corner.mean())
+        luma = patch.mean(axis=2)
+        sat = patch.max(axis=2) - patch.min(axis=2)
+        mask = (np.abs(luma - bg_luma) > bg_tol) | (sat > 25)
+        for other in entries:
+            if other is entry or other.get("malformed") or other.get("merged"):
+                continue
+            ox1, oy1, ox2, oy2 = other["box"]
+            ax1 = max(rx1, int(round(ox1))); ay1 = max(ry1, int(round(oy1)))
+            ax2 = min(rx2, int(round(ox2))); ay2 = min(ry2, int(round(oy2)))
+            if ax2 > ax1 and ay2 > ay1:
+                mask[ay1 - ry1:ay2 - ry1, ax1 - rx1:ax2 - rx1] = False
+        ys, xs = np.where(mask)
+        if len(xs) == 0:
+            continue
+        new_box = [float(rx1 + xs.min()), float(ry1 + ys.min()),
+                   float(rx1 + xs.max() + 1), float(ry1 + ys.max() + 1)]
+        entry["cls_id"] = new_id
+        entry["name"] = target
+        entry["box"] = new_box
+        entry["reclassified"] = True
+        report["boxes_reclassified"] += 1
+        changed = True
+    return changed
+
+
 def classify_videos(entries, rule, class_names, rgb_img, report, template) -> bool:
     """图片气泡中心匹配到白色播放按钮模板 → 改判 bubble_video / bubble_video_self。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None or template is None:
@@ -789,8 +867,10 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         sys_enabled = bool(sys_rule) and bool(sys_rule.get("enabled", True))
         ga_rule = rules.get("classify_group_announcement") or {}
         video_rule_img = rules.get("classify_video") or {}
+        shot_rule = rules.get("classify_screenshot_bubble") or {}
         extra_rgb = (bool(ga_rule) and bool(ga_rule.get("enabled", True))) or (
-            bool(video_rule_img) and bool(video_rule_img.get("enabled", True)))
+            bool(video_rule_img) and bool(video_rule_img.get("enabled", True))) or (
+            bool(shot_rule) and bool(shot_rule.get("enabled", True)))
         card_rule = rules.get("card_share_link_icon") or {}
         card_enabled = bool(card_rule) and bool(card_rule.get("enabled", True))
         need_pixels = any(rule.get("fit_text_right") for rule in row_rules) or (
@@ -810,6 +890,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         reclassified = classify_cards(entries, card_cls_rule, class_names, rgb_img, report,
                                       card_templates) or reclassified
         reclassified = classify_group_announcements(entries, ga_rule, class_names, rgb_img, report) or reclassified
+        reclassified = classify_screenshot_bubbles(entries, shot_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_videos(entries, video_rule_img, class_names, rgb_img, report,
                                        video_template) or reclassified
         merged = merge_row_boxes(entries, row_rules, img_path.name, report, gray_img=gray_img)

@@ -488,6 +488,40 @@ class ProcessLabelsTests(unittest.TestCase):
             vid = (labels / "vid.txt").read_text().split()
             self.assertEqual(int(vid[0]), 4)
 
+    def test_screenshot_bubble_becomes_self_image(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {0: "bubble_text", 20: "bubble_image_self", 17: "avatar_self"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "classify_screenshot_bubble": {
+                         "enabled": True, "from": ["bubble_text", "bubble_text_self"],
+                         "luma_threshold": 180, "min_components": 8,
+                         "max_glyph_height": 16, "expand_px": 30, "bg_tolerance": 12}}
+            im = Image.new("RGB", (1126, 2436), (238, 238, 238))
+            d = ImageDraw.Draw(im)
+            d.rectangle([958, 470, 1087, 600], fill=(200, 200, 200))   # avatar_self
+            d.rectangle([360, 500, 900, 700], fill=(255, 255, 255))    # 表格截图气泡
+            for row in range(12):                                     # 极小字体
+                for col in range(40):
+                    x = 380 + col * 12; y = 520 + row * 14
+                    d.rectangle([x, y, x + 4, y + 5], fill=(90, 90, 90))
+            im.save(images / "shot.png")
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            (labels / "shot.txt").write_text(
+                yline(0, 190, 500, 900, 700) + "\n" + yline(17, 958, 470, 1087, 600) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_reclassified"], 1)
+            out = [l.split() for l in (labels / "shot.txt").read_text().splitlines()]
+            img_line = [p for p in out if int(p[0]) == 20]
+            self.assertEqual(len(img_line), 1)
+            xc, w = float(img_line[0][1]), float(img_line[0][3])
+            self.assertAlmostEqual((xc - w / 2) * 1126, 360.0, delta=2.0)
+            self.assertAlmostEqual((xc + w / 2) * 1126, 900.0, delta=2.0)
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)
