@@ -1,0 +1,31 @@
+dataset_yaml: dataset/wechat.yaml
+train_images: dataset/images/train
+train_labels: dataset/labels/train
+val_images: dataset/images/val
+val_labels: dataset/labels/val
+pool_raw: pool/raw
+rounds_dir: rounds
+current_model: runs/detect/runs/train/wechat-yolo-v12-29imgs/weights/best.pt
+
+select:
+  batch_size: 30
+  conf: 0.25
+  low_conf_hi: 0.5
+  ocr_anchor: true
+  ocr_min_conf: 0.5
+  dedupe: true
+
+prelabel:
+  high_conf: 0.7
+  low_conf_floor: 0.25
+  snap: true
+
+train:
+  base_model: auto
+  epochs: 40
+  imgsz: 896
+  batch: 8
+  device: mps
+  replay: 30
+  lr0: 0.0005
+  patience: 20
