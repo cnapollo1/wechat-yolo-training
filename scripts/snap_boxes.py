@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import argparse
+import json
+import sys
 from pathlib import Path
 
 from PIL import Image
@@ -33,6 +36,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
     labels_dir = Path(labels_dir)
     resolution = tuple(rules.get("resolution") or ())
     rule_classes = rules.get("classes") or {}
+    bands = rules.get("bands") or {}
     threshold = float(rules.get("flag_threshold_px", 12))
     report = {
         "images_scanned": 0,
@@ -90,6 +94,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                     "image": img_path.name, "class": name,
                     "before": [x1, y1, x2, y2], "after": None,
                     "flag": False, "error": err,
+                    "band": check_band((x1, y1, x2, y2), bands),
                 })
                 changed = True
                 continue
@@ -102,6 +107,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                 "image": img_path.name, "class": name,
                 "before": [x1, y1, x2, y2], "after": [nbx1, nby1, nbx2, nby2],
                 "flag": flag, "error": None,
+                "band": check_band((nbx1, nby1, nbx2, nby2), bands),
             })
             nxc = (nbx1 + nbx2) / 2 / W
             nyc = (nby1 + nby2) / 2 / H
@@ -153,3 +159,58 @@ def apply_rule(rule, box, img_w, img_h):
     if x2 <= x1 or y2 <= y1:
         return None, "invalid box after snap"
     return (x1, y1, x2, y2), None
+
+
+def check_band(box, bands):
+    """检查框是否落在固定带内；返回 "top" / "input" / None。"""
+    if not bands:
+        return None
+    top = bands.get("top") or {}
+    if "y_max" in top and box[1] < float(top["y_max"]):
+        return "top"
+    inp = bands.get("input") or {}
+    if "y_min" in inp and box[3] > float(inp["y_min"]):
+        return "input"
+    return None
+
+
+def build_summary(items):
+    """按类汇总 items：{"class": {"n", "flagged"}}。"""
+    summary = {}
+    for item in items:
+        cls = item.get("class")
+        entry = summary.setdefault(cls, {"n": 0, "flagged": 0})
+        entry["n"] += 1
+        if item.get("flag"):
+            entry["flagged"] += 1
+    return summary
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="微信标注几何吸附（geometry snap）")
+    parser.add_argument("--images", required=True, help="图片目录")
+    parser.add_argument("--labels", required=True, help="YOLO 标签目录")
+    parser.add_argument("--rules", default="layout_rules.yaml", help="规则文件")
+    parser.add_argument("--dataset-yaml", default="dataset/wechat.yaml", help="类别名 yaml")
+    parser.add_argument("--apply", action="store_true", help="写回标签（默认 dry-run）")
+    parser.add_argument("--report", default=None, help="JSON 报告路径")
+    args = parser.parse_args(argv)
+    try:
+        rules = load_rules(Path(args.rules))
+        class_names = load_class_names(Path(args.dataset_yaml))
+        report = process_labels(Path(args.images), Path(args.labels), rules, class_names, apply=args.apply)
+        report["summary"] = build_summary(report["items"])
+        print(
+            f"[snap] images={report['images_scanned']} boxes={report['boxes_total']} "
+            f"ruled={report['boxes_ruled']} flagged={report['boxes_flagged']} errors={report['boxes_error']}"
+        )
+        if args.report:
+            Path(args.report).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        return 0
+    except Exception as exc:  # noqa: BLE001
+        print(f"[snap] error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

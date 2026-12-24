@@ -128,5 +128,60 @@ class ProcessLabelsTests(unittest.TestCase):
         self.assertEqual(rep["images_missing_image"], 1)
 
 
+
+import json
+import subprocess
+
+
+class BandCliTests(unittest.TestCase):
+    def test_check_band(self):
+        bands = {"top": {"y_max": 290}, "input": {"y_min": 2165}}
+        self.assertEqual(snap_boxes.check_band((36.0, 200.0, 162.0, 330.0), bands), "top")
+        self.assertEqual(snap_boxes.check_band((36.0, 2000.0, 162.0, 2300.0), bands), "input")
+        self.assertIsNone(snap_boxes.check_band((36.0, 500.0, 162.0, 630.0), bands))
+
+    def test_build_summary(self):
+        items = [
+            {"class": "avatar_other", "flag": False},
+            {"class": "avatar_other", "flag": True},
+            {"class": "bubble_text", "flag": False},
+        ]
+        s = snap_boxes.build_summary(items)
+        self.assertEqual(s["avatar_other"], {"n": 2, "flagged": 1})
+        self.assertEqual(s["bubble_text"], {"n": 1, "flagged": 0})
+
+    def test_cli_dry_run_then_apply(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            Image.new("RGB", (1126, 2436), (240, 240, 240)).save(images / "a.png")
+            (labels / "a.txt").write_text("0 0.084 0.5 0.116 0.053\n")
+            rules = root / "rules.yaml"
+            rules.write_text(
+                "resolution: [1126, 2436]\n"
+                "classes:\n  avatar_other: {x1: 36, x2: 162, height: 129}\n"
+                "bands:\n  top: {y_max: 290}\n  input: {y_min: 2165}\n"
+                "flag_threshold_px: 12\n"
+            )
+            names = root / "wechat.yaml"
+            names.write_text("names:\n  0: avatar_other\n")
+            report = root / "report.json"
+            base = [sys.executable, str(ROOT / "scripts" / "snap_boxes.py"),
+                    "--images", str(images), "--labels", str(labels),
+                    "--rules", str(rules), "--dataset-yaml", str(names), "--report", str(report)]
+            before = (labels / "a.txt").read_text()
+            r = subprocess.run(base, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("[snap]", r.stdout)
+            self.assertTrue(report.exists())
+            self.assertEqual((labels / "a.txt").read_text(), before)
+            data = json.loads(report.read_text())
+            self.assertEqual(data["images_scanned"], 1)
+            r = subprocess.run(base + ["--apply"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertNotEqual((labels / "a.txt").read_text(), before)
+
+
 if __name__ == "__main__":
     unittest.main()
