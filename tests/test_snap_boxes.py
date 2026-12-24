@@ -183,5 +183,31 @@ class BandCliTests(unittest.TestCase):
             self.assertNotEqual((labels / "a.txt").read_text(), before)
 
 
+    def test_cli_accepts_dry_run_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            Image.new("RGB", (1126, 2436), (240, 240, 240)).save(images / "a.png")
+            (labels / "a.txt").write_text("0 0.084 0.5 0.116 0.053\n")
+            rules = root / "rules.yaml"
+            rules.write_text(
+                "resolution: [1126, 2436]\n"
+                "classes:\n  avatar_other: {x1: 36, x2: 162, height: 129}\n"
+                "flag_threshold_px: 12\n"
+            )
+            names = root / "wechat.yaml"
+            names.write_text("names:\n  0: avatar_other\n")
+            base = [sys.executable, str(ROOT / "scripts" / "snap_boxes.py"),
+                    "--images", str(images), "--labels", str(labels),
+                    "--rules", str(rules), "--dataset-yaml", str(names)]
+            before = (labels / "a.txt").read_text()
+            r = subprocess.run(base + ["--dry-run"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual((labels / "a.txt").read_text(), before)
+            r = subprocess.run(base + ["--dry-run", "--apply"], capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

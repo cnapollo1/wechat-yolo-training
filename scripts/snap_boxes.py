@@ -192,7 +192,9 @@ def main(argv=None) -> int:
     parser.add_argument("--labels", required=True, help="YOLO 标签目录")
     parser.add_argument("--rules", default="layout_rules.yaml", help="规则文件")
     parser.add_argument("--dataset-yaml", default="dataset/wechat.yaml", help="类别名 yaml")
-    parser.add_argument("--apply", action="store_true", help="写回标签（默认 dry-run）")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--apply", action="store_true", help="写回标签（默认 dry-run）")
+    mode.add_argument("--dry-run", action="store_true", help="只报告不写文件（默认行为）")
     parser.add_argument("--report", default=None, help="JSON 报告路径")
     args = parser.parse_args(argv)
     try:
