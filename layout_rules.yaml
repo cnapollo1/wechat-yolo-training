@@ -16,6 +16,13 @@ classes:
 
   # title_bar: box 由 prelabel 按标题文字像素动态生成（不再固定整条）
 
+row_merge:
+  # 发送者昵称行较长（昵称+企业/来源后缀）时可能被误检成 system_notification，同行重叠则并入 name_label
+  - target: name_label
+    absorb: [system_notification]
+    min_y_overlap: 0.5
+    fit_text_right: true   # 合并后按该行文字像素右边界扩展 x2（长昵称）
+
 bands:
   status: {y_max: 132}
   top:   {y_max: 290}

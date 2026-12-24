@@ -122,6 +122,62 @@ class ProcessLabelsTests(unittest.TestCase):
         self.assertEqual(rep["malformed_lines"], 1)
         self.assertEqual(len(rep["items"]), 1)
 
+    def test_row_merge_absorbs_system_notification_into_name_label(self):
+        rules = dict(self.rules)
+        rules["classes"] = {"name_label": {"x1": 198}}
+        rules["row_merge"] = [{"target": "name_label", "absorb": ["system_notification"], "min_y_overlap": 0.5}]
+        names = {11: "system_notification", 13: "name_label"}
+        # 长昵称被拆成多个 name_label 片段 + system_notification，同一行
+        def yline(cls, x1, y1, x2, y2):
+            return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+        self._write("m", 1126, 2436, [
+            yline(13, 198, 394, 332, 453),
+            yline(13, 198, 395, 441, 452),
+            yline(11, 418, 400, 851, 446),
+            yline(11, 300, 1900, 800, 2000),  # 真正独立的系统通知
+            yline(13, 198, 900, 320, 960),    # 另一行普通昵称，不应与上方合并
+        ])
+        rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        self.assertEqual(rep["boxes_merged"], 2)
+        out = [l.split() for l in (self.labels / "m.txt").read_text().splitlines()]
+        self.assertEqual(len(out), 3)
+        merged = [p for p in out if int(p[0]) == 13 and abs(float(p[2]) - 423/2436) < 0.05]
+        self.assertEqual(len(merged), 1)
+        xc, yc, w, h = map(float, merged[0][1:])
+        x1 = (xc - w / 2) * 1126; x2 = (xc + w / 2) * 1126
+        y1 = (yc - h / 2) * 2436; y2 = (yc + h / 2) * 2436
+        self.assertAlmostEqual(x1, 198.0, delta=0.5)
+        self.assertAlmostEqual(x2, 851.0, delta=0.5)
+        self.assertAlmostEqual(y1, 394.0, delta=1.0)
+        self.assertAlmostEqual(y2, 453.0, delta=0.5)
+        self.assertTrue(any(int(p[0]) == 11 and abs(float(p[2]) - 1950/2436) < 0.01 for p in out))
+        self.assertTrue(any(int(p[0]) == 13 and abs(float(p[2]) - 930/2436) < 0.02 for p in out))
+
+    def test_row_merge_fit_text_right(self):
+        from PIL import ImageDraw
+        rules = dict(self.rules)
+        rules["classes"] = {"name_label": {"x1": 198}}
+        rules["row_merge"] = [{"target": "name_label", "absorb": ["system_notification"],
+                               "min_y_overlap": 0.5, "fit_text_right": True}]
+        names = {11: "system_notification", 13: "name_label"}
+        def yline(cls, x1, y1, x2, y2):
+            return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+        self._write("t", 1126, 2436, [
+            yline(13, 198, 394, 332, 453),
+            yline(11, 418, 400, 851, 446),
+        ])
+        img_path = self.images / "t.png"
+        with Image.open(img_path) as im:
+            im = im.copy()
+        d = ImageDraw.Draw(im)
+        d.rectangle([860, 405, 900, 435], fill=(120, 120, 120))  # 文字实际延伸到 x=900
+        im.save(img_path)
+        snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        out = [l.split() for l in (self.labels / "t.txt").read_text().splitlines()]
+        self.assertEqual(len(out), 1)
+        xc, w = float(out[0][1]), float(out[0][3])
+        self.assertAlmostEqual((xc + w / 2) * 1126, 901.0, delta=1.5)
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)
