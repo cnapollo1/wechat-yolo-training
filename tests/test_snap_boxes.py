@@ -178,6 +178,53 @@ class ProcessLabelsTests(unittest.TestCase):
         xc, w = float(out[0][1]), float(out[0][3])
         self.assertAlmostEqual((xc + w / 2) * 1126, 901.0, delta=1.5)
 
+    def test_timestamp_must_be_centered(self):
+        rules = dict(self.rules)
+        rules["classes"] = {"timestamp": {"center_x": 563, "max_center_offset": 20}}
+        names = {14: "timestamp"}
+        def yline(cls, x1, y1, x2, y2):
+            return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+        self._write("ts", 1126, 2436, [
+            yline(14, 400, 300, 726, 360),   # 居中（cx=563）→ 保留
+            yline(14, 115, 410, 558, 469),   # 偏左 cx=336 → 丢弃
+            yline(14, 320, 359, 862, 408),   # cx=591 偏移 28 → 丢弃
+        ])
+        rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        self.assertEqual(rep["boxes_dropped"], 2)
+        lines = (self.labels / "ts.txt").read_text().splitlines()
+        self.assertEqual(len(lines), 1)
+        parts = lines[0].split()
+        xc, w = float(parts[1]), float(parts[3])
+        self.assertAlmostEqual((xc - w / 2) * 1126, 400.0, delta=1.0)
+        self.assertAlmostEqual((xc + w / 2) * 1126, 726.0, delta=1.0)
+
+    def test_overlap_resolve_keeps_outer_and_specific(self):
+        rules = dict(self.rules)
+        rules["classes"] = {}
+        rules["overlap_resolve"] = {"min_overlap": 0.8, "generic_classes": ["bubble_text"]}
+        names = {0: "bubble_text", 3: "bubble_voice", 7: "card_share"}
+        def yline(cls, x1, y1, x2, y2):
+            return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+        self._write("ov", 1126, 2436, [
+            yline(7, 194, 1166, 970, 2123),    # 外层共享卡片
+            yline(0, 190, 1476, 968, 1806),    # 卡片内 bubble_text → 丢弃
+            yline(3, 197, 806, 476, 936),      # 语音气泡
+            yline(0, 190, 805, 474, 936),      # 与语音重叠的 bubble_text → 丢弃
+            yline(0, 190, 350, 500, 450),      # 独立 bubble_text → 保留
+            yline(0, 190, 340, 400, 440),      # 与上一个 bubble_text 重叠（更小）→ 丢弃
+        ])
+        rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        self.assertEqual(rep["boxes_overlap_dropped"], 3)
+        out = [l.split() for l in (self.labels / "ov.txt").read_text().splitlines()]
+        self.assertEqual(len(out), 3)
+        self.assertTrue(any(int(p[0]) == 7 for p in out))
+        self.assertTrue(any(int(p[0]) == 3 for p in out))
+        texts = [p for p in out if int(p[0]) == 0]
+        self.assertEqual(len(texts), 1)
+        # 保留的是较大的那个 bubble_text（y=300..400）
+        yc, h = float(texts[0][2]), float(texts[0][4])
+        self.assertAlmostEqual((yc - h / 2) * 2436, 350.0, delta=1.0)
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)

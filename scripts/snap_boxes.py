@@ -138,6 +138,64 @@ def merge_row_boxes(entries, row_rules, image_name, report, gray_img=None) -> bo
     return changed
 
 
+def _box_area(box):
+    return max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
+
+
+def _overlap_ratio(a, b):
+    ix1 = max(a[0], b[0]); iy1 = max(a[1], b[1])
+    ix2 = min(a[2], b[2]); iy2 = min(a[3], b[3])
+    if ix2 <= ix1 or iy2 <= iy1:
+        return 0.0
+    inter = (ix2 - ix1) * (iy2 - iy1)
+    smaller = min(_box_area(a), _box_area(b))
+    return inter / smaller if smaller > 0 else 0.0
+
+
+def resolve_overlaps(records, rule, image_name, report) -> bool:
+    """分类不能叠加：重叠时保留外层/更具体框，丢弃内层/重复框。"""
+    if not rule or len(records) < 2:
+        return False
+    min_overlap = float(rule.get("min_overlap", 0.8))
+    generic = set(rule.get("generic_classes") or [])
+    changed = False
+
+    def _drop(rec, idx):
+        nonlocal changed
+        rec["overlap_dropped"] = True
+        changed = True
+        report["boxes_overlap_dropped"] += 1
+        report["items"].append({
+            "image": image_name, "class": rec.get("name"),
+            "before": [float(v) for v in rec["box"]], "after": None,
+            "flag": False, "error": None, "band": None,
+            "dropped": True, "reason": "overlap", "overlap_kept": idx,
+        })
+
+    # 1) 通用类（bubble_text 等）与更具体类重叠时，丢弃通用类（即使是外层大框）
+    for i, rec in enumerate(records):
+        if rec.get("overlap_dropped") or rec.get("name") not in generic:
+            continue
+        for j, other in enumerate(records):
+            if i == j or other.get("overlap_dropped") or other.get("name") in generic:
+                continue
+            if _overlap_ratio(rec["box"], other["box"]) >= min_overlap:
+                _drop(rec, other.get("name"))
+                break
+
+    # 2) 其余仍重叠的框：按面积从大到小保留（外层优先）
+    remaining = [r for r in records if not r.get("overlap_dropped")]
+    remaining.sort(key=lambda r: _box_area(r["box"]), reverse=True)
+    kept = []
+    for rec in remaining:
+        winner = next((k for k in kept if _overlap_ratio(rec["box"], k["box"]) >= min_overlap), None)
+        if winner is not None:
+            _drop(rec, winner.get("name"))
+            continue
+        kept.append(rec)
+    return changed
+
+
 def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = False) -> dict:
     """处理 labels 目录：按规则吸附，apply=False 时只统计不写文件。"""
     images_dir = Path(images_dir)
@@ -155,6 +213,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         "boxes_flagged": 0,
         "boxes_error": 0,
         "boxes_dropped": 0,
+        "boxes_overlap_dropped": 0,
         "boxes_merged": 0,
         "malformed_lines": 0,
         "items": [],
@@ -176,11 +235,11 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         lines = label_path.read_text(encoding="utf-8").splitlines()
         entries = _parse_entries(lines, class_names, W, H, report)
         merged = merge_row_boxes(entries, row_rules, img_path.name, report, gray_img=gray_img)
-        out_lines = []
+        records = []  # str（原样保留的行）或 box record dict
         changed = merged
         for entry in entries:
             if entry.get("malformed"):
-                out_lines.append(entry["raw"])
+                records.append(entry["raw"])
                 continue
             if entry.get("merged"):
                 continue
@@ -201,8 +260,23 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                 changed = True
                 continue
             rule = rule_classes.get(name) if name is not None else None
+            if rule and "max_center_offset" in rule:
+                target_cx = float(rule.get("center_x", W / 2.0))
+                offset = abs((x1 + x2) / 2.0 - target_cx)
+                if offset > float(rule["max_center_offset"]):
+                    report["boxes_dropped"] += 1
+                    report["items"].append({
+                        "image": img_path.name, "class": name,
+                        "before": [x1, y1, x2, y2], "after": None,
+                        "flag": False, "error": None, "band": None,
+                        "dropped": True, "reason": "not_centered",
+                        "center_offset": offset,
+                    })
+                    changed = True
+                    continue
             if not rule:
-                out_lines.append(line)
+                records.append({"cls_id": cls_id, "name": name, "box": [x1, y1, x2, y2],
+                                "out_line": line})
                 continue
             report["boxes_ruled"] += 1
             newbox, err = apply_rule(rule, (x1, y1, x2, y2), W, H)
@@ -237,8 +311,20 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             nyc = (nby1 + nby2) / 2 / H
             nw = (nbx2 - nbx1) / W
             nh = (nby2 - nby1) / H
-            out_lines.append(f"{cls_id} {nxc:.6f} {nyc:.6f} {nw:.6f} {nh:.6f}")
+            records.append({
+                "cls_id": cls_id, "name": name, "box": [nbx1, nby1, nbx2, nby2],
+                "out_line": f"{cls_id} {nxc:.6f} {nyc:.6f} {nw:.6f} {nh:.6f}",
+            })
             changed = True
+        box_records = [r for r in records if isinstance(r, dict)]
+        if resolve_overlaps(box_records, rules.get("overlap_resolve"), img_path.name, report):
+            changed = True
+        out_lines = []
+        for rec in records:
+            if isinstance(rec, str):
+                out_lines.append(rec)
+            elif not rec.get("overlap_dropped"):
+                out_lines.append(rec["out_line"])
         if apply and changed:
             label_path.write_text("\n".join(out_lines) + ("\n" if out_lines else ""), encoding="utf-8")
     return report
