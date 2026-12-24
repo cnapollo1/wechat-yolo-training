@@ -16,6 +16,11 @@ classes:
   # 时间戳必须水平居中（非居中判定为误检，直接丢弃）
   timestamp:          {center_x: 563, max_center_offset: 20}
 
+  share_code:         {x1: 190}
+  share_code_self:    {x2: 930}
+  direct_link:        {x1: 190}
+  direct_link_self:   {x2: 930}
+
   # title_bar: box 由 prelabel 按标题文字像素动态生成（不再固定整条）
 
 row_merge:
@@ -24,6 +29,28 @@ row_merge:
     absorb: [system_notification]
     min_y_overlap: 0.5
     fit_text_right: true   # 合并后按该行文字像素右边界扩展 x2（长昵称）
+
+classify_type:
+  # 依据气泡/卡片里蓝色像素形态细分：分享口令（右下蓝色“更多”）/ 直接链接（整段 URL 蓝字）/ 地图位置（蓝色图钉）
+  enabled: true
+  share_code:
+    from: [bubble_text, bubble_text_self]
+    min_blue_px: 300
+    region_x: 0.55
+    region_y: 0.55
+    min_region_px: 300
+    max_bbox_width: 200
+    min_bbox_height: 25
+    max_bbox_height: 90
+    max_right_gap: 140
+    max_bottom_gap: 110
+  direct_link:
+    from: [bubble_text, bubble_text_self]
+    min_blue_px: 300
+    min_bbox_width: 200
+  map_location:
+    from: [card_share, card_share_self]
+    min_pin_px: 300
 
 infer_name_label:
   # 头像（avatar_other）旁边有灰/橙色名称文字但模型漏检时，自动补 name_label

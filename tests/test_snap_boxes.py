@@ -273,6 +273,49 @@ class ProcessLabelsTests(unittest.TestCase):
         single_lines = [l.split() for l in (self.labels / "single.txt").read_text().splitlines()]
         self.assertFalse(any(int(p[0]) == 13 for p in single_lines))
 
+    def test_classify_type_by_blue_pixels(self):
+        from PIL import ImageDraw
+        rules = dict(self.rules)
+        rules["classes"] = {"bubble_text": {"x1": 190}, "bubble_text_self": {"x2": 930},
+                            "share_code": {"x1": 190}, "share_code_self": {"x2": 930},
+                            "direct_link": {"x1": 190}, "direct_link_self": {"x2": 930}}
+        rules["classify_type"] = {
+            "enabled": True,
+            "share_code": {"from": ["bubble_text", "bubble_text_self"], "min_blue_px": 300,
+                           "region_x": 0.55, "region_y": 0.55, "min_region_px": 300,
+                           "max_bbox_width": 200, "min_bbox_height": 25, "max_bbox_height": 90,
+                           "max_right_gap": 140, "max_bottom_gap": 110},
+            "direct_link": {"from": ["bubble_text", "bubble_text_self"], "min_blue_px": 300,
+                            "min_bbox_width": 200},
+            "map_location": {"from": ["card_share", "card_share_self"], "min_pin_px": 300},
+        }
+        names = {0: "bubble_text", 1: "bubble_text_self", 7: "card_share",
+                 31: "share_code", 32: "share_code_self", 33: "direct_link",
+                 34: "direct_link_self", 35: "map_location"}
+        def yline(cls, x1, y1, x2, y2):
+            return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+        self._write("cl", 1126, 2436, [
+            yline(0, 190, 400, 900, 600),    # 分享口令：右下紧凑蓝块
+            yline(1, 200, 800, 930, 1060),   # 直接链接（自己）：整行宽蓝字
+            yline(7, 190, 1200, 900, 1600),  # 地图位置：蓝色图钉
+            yline(0, 190, 1700, 900, 1900),  # 普通文本
+        ])
+        img_path = self.images / "cl.png"
+        with Image.open(img_path) as im:
+            im = im.copy()
+        d = ImageDraw.Draw(im)
+        blue = (104, 120, 154)
+        d.rectangle([700, 530, 790, 575], fill=blue)       # 紧凑 91x46
+        d.rectangle([400, 1000, 700, 1030], fill=blue)     # 宽 301
+        d.rectangle([750, 1350, 800, 1400], fill=(52, 125, 246))  # 图钉高蓝
+        d.rectangle([700, 1800, 780, 1850], fill=(95, 156, 208))  # 高饱和 emoji 蓝 → 不算
+        im.save(img_path)
+        rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        self.assertEqual(rep["boxes_reclassified"], 3)
+        out = [l.split() for l in (self.labels / "cl.txt").read_text().splitlines()]
+        classes = sorted(int(p[0]) for p in out)
+        self.assertEqual(classes, [0, 31, 34, 35])
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)

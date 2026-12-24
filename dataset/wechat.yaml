@@ -30,7 +30,13 @@ names:
   28: call_record_self
   29: sticker_self
   30: title_bar
-nc: 31
+  31: share_code
+  32: share_code_self
+  33: direct_link
+  34: direct_link_self
+  35: map_location
+  36: map_location_self
+nc: 37
 path: /Users/mac/projects/wechat-yolo-training/dataset
 train: images/train
 val: images/val

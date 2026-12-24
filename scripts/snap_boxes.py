@@ -199,6 +199,77 @@ def infer_missing_name_labels(entries, rule, class_names, W, H, gray_img, image_
     return added
 
 
+def classify_by_color(entries, rule, class_names, rgb_img, report) -> bool:
+    """按气泡/卡片里的蓝色像素形态细分：分享口令 / 直接链接 / 地图位置。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img)
+    name_to_id = {v: k for k, v in class_names.items()}
+    share_cfg = rule.get("share_code") or {}
+    direct_cfg = rule.get("direct_link") or {}
+    map_cfg = rule.get("map_location") or {}
+    share_from = set(share_cfg.get("from") or [])
+    direct_from = set(direct_cfg.get("from") or [])
+    map_from = set(map_cfg.get("from") or [])
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged"):
+            continue
+        name = entry.get("name")
+        x1, y1, x2, y2 = entry["box"]
+        ix1 = max(0, int(round(x1))); iy1 = max(0, int(round(y1)))
+        ix2 = min(arr.shape[1], int(round(x2))); iy2 = min(arr.shape[0], int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        sub = arr[iy1:iy2, ix1:ix2].astype(int)
+        r, g, b = sub[:, :, 0], sub[:, :, 1], sub[:, :, 2]
+        target = None
+        if name in share_from or name in direct_from:
+            # 微信链接蓝（#576B95 风格）：低饱和、偏暗；emoji 眼泪/浅色截图蓝被排除
+            blue = ((b - r > 25) & (b - r < 90) & (b - g > 12) & (b - g < 65)
+                    & (b > 100) & (r < 140))
+            if int(blue.sum()) >= int(min(share_cfg.get("min_blue_px", 300),
+                                            direct_cfg.get("min_blue_px", 300))):
+                h2, w2 = blue.shape
+                rx = float(share_cfg.get("region_x", 0.55))
+                ry = float(share_cfg.get("region_y", 0.55))
+                br = np.zeros_like(blue)
+                br[int(h2 * ry):, int(w2 * rx):] = blue[int(h2 * ry):, int(w2 * rx):]
+                if name in share_from and int(br.sum()) >= int(share_cfg.get("min_region_px", 300)):
+                    ys, xs = np.where(br)
+                    bw = int(xs.max() - xs.min() + 1); bh = int(ys.max() - ys.min() + 1)
+                    rgap = int(w2 - 1 - xs.max()); bgap = int(h2 - 1 - ys.max())
+                    if (bw <= int(share_cfg.get("max_bbox_width", 200))
+                            and int(share_cfg.get("min_bbox_height", 25)) <= bh <= int(share_cfg.get("max_bbox_height", 90))
+                            and rgap <= int(share_cfg.get("max_right_gap", 140))
+                            and bgap <= int(share_cfg.get("max_bottom_gap", 110))):
+                        target = "share_code"
+                if target is None and name in direct_from:
+                    cols = np.where(blue)[1]
+                    if len(cols) and int(cols.max() - cols.min() + 1) >= int(direct_cfg.get("min_bbox_width", 200)):
+                        target = "direct_link"
+        if target is None and name in map_from:
+            pin = (b > 170) & (b - r > 80) & (b - g > 30)
+            if int(pin.sum()) >= int(map_cfg.get("min_pin_px", 300)):
+                target = "map_location"
+        if target is None:
+            continue
+        target_name = target + "_self" if str(name).endswith("_self") else target
+        new_id = name_to_id.get(target_name)
+        if new_id is None:
+            continue
+        entry["cls_id"] = new_id
+        entry["name"] = target_name
+        entry["reclassified"] = True
+        report["boxes_reclassified"] += 1
+        changed = True
+    return changed
+
+
 def _box_area(box):
     return max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
 
@@ -275,6 +346,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         "boxes_error": 0,
         "boxes_dropped": 0,
         "boxes_inferred": 0,
+        "boxes_reclassified": 0,
         "boxes_overlap_dropped": 0,
         "boxes_merged": 0,
         "malformed_lines": 0,
@@ -287,22 +359,26 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             continue
         row_rules = rules.get("row_merge") or []
         infer_rule = rules.get("infer_name_label") or {}
+        classify_rule = rules.get("classify_type") or {}
         need_pixels = any(rule.get("fit_text_right") for rule in row_rules) or (
             bool(infer_rule) and bool(infer_rule.get("enabled", True)))
+        need_rgb = bool(classify_rule) and bool(classify_rule.get("enabled", True))
         with Image.open(img_path) as im:
             W, H = im.size
             gray_img = im.convert("L") if need_pixels else None
+            rgb_img = im.convert("RGB") if need_rgb else None
         report["images_scanned"] += 1
         if resolution and (W, H) != resolution:
             report["images_skipped_resolution"] += 1
             continue
         lines = label_path.read_text(encoding="utf-8").splitlines()
         entries = _parse_entries(lines, class_names, W, H, report)
+        reclassified = classify_by_color(entries, classify_rule, class_names, rgb_img, report)
         merged = merge_row_boxes(entries, row_rules, img_path.name, report, gray_img=gray_img)
         inferred = infer_missing_name_labels(
             entries, infer_rule, class_names, W, H, gray_img, img_path.name, report)
         records = []  # str（原样保留的行）或 box record dict
-        changed = merged or inferred
+        changed = reclassified or merged or inferred
         for entry in entries:
             if entry.get("malformed"):
                 records.append(entry["raw"])
@@ -341,8 +417,15 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                     changed = True
                     continue
             if not rule:
+                out_line = line
+                if entry.get("reclassified") or entry.get("inferred"):
+                    nxc = (x1 + x2) / 2 / W
+                    nyc = (y1 + y2) / 2 / H
+                    nw = (x2 - x1) / W
+                    nh = (y2 - y1) / H
+                    out_line = f"{cls_id} {nxc:.6f} {nyc:.6f} {nw:.6f} {nh:.6f}"
                 records.append({"cls_id": cls_id, "name": name, "box": [x1, y1, x2, y2],
-                                "out_line": line})
+                                "out_line": out_line})
                 continue
             report["boxes_ruled"] += 1
             newbox, err = apply_rule(rule, (x1, y1, x2, y2), W, H)
