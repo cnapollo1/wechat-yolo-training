@@ -599,6 +599,39 @@ class ProcessLabelsTests(unittest.TestCase):
         self.assertEqual(out[2][1], 264)
         self.assertLess(out[30][1], 264)
 
+    def test_classify_sticker_bubble(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {0: "bubble_text", 16: "sticker", 1: "bubble_text_self", 29: "sticker_self"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "classify_sticker_bubble": {
+                         "enabled": True, "from": ["bubble_text", "bubble_text_self"],
+                         "max_dark_frac": 0.05, "to": "sticker"}}
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d = ImageDraw.Draw(im)
+            d.ellipse([200, 400, 320, 520], fill=(255, 200, 50))
+            d.ellipse([230, 430, 245, 445], fill=(0, 0, 0))
+            d.ellipse([275, 430, 290, 445], fill=(0, 0, 0))
+            d.arc([230, 460, 290, 500], start=0, end=180, fill=(0, 0, 0), width=2)
+            im.save(images / "st.png")
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            (labels / "st.txt").write_text(yline(0, 190, 400, 320, 520) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_reclassified"], 1)
+            self.assertEqual(int((labels / "st.txt").read_text().split()[0]), 16)
+            im2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d2 = ImageDraw.Draw(im2)
+            for i in range(6):
+                d2.rectangle([210 + i*60, 900, 260 + i*60, 940], fill=(40, 40, 40))
+            im2.save(images / "tx.png")
+            (labels / "tx.txt").write_text(yline(0, 190, 900, 320, 940) + "\n")
+            snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(int((labels / "tx.txt").read_text().split()[0]), 0)
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)

@@ -113,6 +113,13 @@ classify_group_announcement:
   min_overlap: 0.5
   yellow_min_px: 300
 
+classify_sticker_bubble:
+  # bubble_text 框内几乎没有深色文字（表情包/动图）→ 改判 sticker / sticker_self
+  enabled: true
+  from: [bubble_text, bubble_text_self]
+  max_dark_frac: 0.05
+  to: sticker
+
 classify_screenshot_bubble:
   # 气泡内文字字号异常小（截图/表格图被误识别为文本）→ 改判 bubble_image/_self
   enabled: true
