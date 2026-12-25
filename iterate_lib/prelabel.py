@@ -17,34 +17,20 @@ ROOT = config.ROOT
 
 
 def find_title_badge(image_path: Path) -> tuple[int, int, int, int] | None:
-    """找标题栏左侧的灰色圆形未读消息数字角标（约 x 94..169, y 160..235）。"""
+    """检测标题栏左侧固定位置的灰色未读数字角标；存在则返回固定框 [94,160,170,236]。"""
     import numpy as np
 
     with Image.open(image_path) as im:
         a = np.asarray(im.convert("RGB")).astype(int)
-    if a.shape[0] < 255 or a.shape[1] < 210:
+    if a.shape[0] < 236 or a.shape[1] < 170:
         return None
-    x0, x1, y0, y1 = 70, 210, 150, 255
-    band = a[y0:y1, x0:x1]
-    luma = band.mean(axis=2)
-    sat = band.max(axis=2) - band.min(axis=2)
-    mask = (luma > 198) & (luma < 230) & (sat < 12)
-    if int(mask.sum()) < 1200:
+    reg = a[162:233, 96:167]
+    luma = reg.mean(axis=2)
+    sat = reg.max(axis=2) - reg.min(axis=2)
+    gray = int(((luma > 190) & (luma < 225) & (sat < 15)).sum())
+    dark = int(((luma < 120) & (sat < 30)).sum())
+    if gray < 1500 or dark < 30:
         return None
-    cols = np.where(mask.sum(axis=0) >= 8)[0]
-    rows = np.where(mask.sum(axis=1) >= 8)[0]
-    if len(cols) == 0 or len(rows) == 0:
-        return None
-    bx1, bx2 = x0 + int(cols.min()), x0 + int(cols.max()) + 1
-    by1, by2 = y0 + int(rows.min()), y0 + int(rows.max()) + 1
-    if not (40 <= bx2 - bx1 <= 120 and 40 <= by2 - by1 <= 120):
-        return None
-    sub = a[by1:by2, bx1:bx2]
-    dark = ((sub.mean(axis=2) < 120)
-            & ((sub.max(axis=2) - sub.min(axis=2)) < 30)).sum()
-    if int(dark) < 20:
-        return None
-    # 未读角标位置/尺寸由固定标题栏布局决定：Y1/Y2 固定，X2 紧贴灰色圆右侧
     return (94, 160, 170, 236)
 
 
