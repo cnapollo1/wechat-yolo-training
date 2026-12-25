@@ -861,6 +861,50 @@ def classify_cards(entries, rule, class_names, rgb_img, report, templates) -> bo
     return changed
 
 
+def fix_card_sides(entries, rule, class_names, report) -> bool:
+    """卡片类左右归属按头像校正：左侧有 avatar_other / 右侧有 avatar_self 重叠时翻转 _self。"""
+    if not rule or not rule.get("enabled", True):
+        return False
+    classes = set(rule.get("classes") or [])
+    if not classes:
+        return False
+    min_ov = float(rule.get("min_y_overlap", 20))
+    name_to_id = {v: k for k, v in class_names.items()}
+    av_other = [e["box"] for e in entries
+                if not e.get("malformed") and not e.get("merged") and e.get("name") == "avatar_other"]
+    av_self = [e["box"] for e in entries
+               if not e.get("malformed") and not e.get("merged") and e.get("name") == "avatar_self"]
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged"):
+            continue
+        name = entry.get("name") or ""
+        base = name[:-5] if name.endswith("_self") else name
+        if base not in classes:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+
+        def _ov(avatars):
+            return any(min(y2, b[3]) - max(y1, b[1]) > min_ov for b in avatars)
+
+        has_other, has_self = _ov(av_other), _ov(av_self)
+        if has_other == has_self:
+            continue
+        is_self = name.endswith("_self")
+        if has_self == is_self:
+            continue
+        target = base + ("_self" if has_self else "")
+        new_id = name_to_id.get(target)
+        if new_id is None:
+            continue
+        entry["cls_id"] = new_id
+        entry["name"] = target
+        entry["reclassified"] = True
+        report["boxes_reclassified"] += 1
+        changed = True
+    return changed
+
+
 def _clip_to_content_boundary(name, box, rule):
     """把越过标题栏分隔线/输入栏上边界的框裁到边界；title_bar 除外。"""
     if not rule or not rule.get("enabled", True):
@@ -977,6 +1021,71 @@ def apply_spam_filter(entries, rule, image_name, report, rgb_img=None) -> bool:
     return dropped
 
 
+_OCR_ENGINE = None
+
+
+def _ocr_crop_texts(rgb_img, box):
+    """对卡片区域做 OCR 返回文本列表；引擎不可用/失败返回 None。"""
+    global _OCR_ENGINE
+    try:
+        import numpy as np
+        from rapidocr_onnxruntime import RapidOCR
+    except Exception:
+        return None
+    try:
+        if _OCR_ENGINE is None:
+            _OCR_ENGINE = RapidOCR()
+        x1, y1, x2, y2 = [int(round(v)) for v in box]
+        x1 = max(0, x1); y1 = max(0, y1)
+        crop = np.asarray(rgb_img.crop((x1, y1, max(x1 + 1, x2), max(y1 + 1, y2))))
+        result, _ = _OCR_ENGINE(crop)
+        return [str(item[1]) for item in (result or [])]
+    except Exception:
+        return None
+
+
+def _pin_shape_ok(mask, cfg, prefix="green"):
+    """检查 pin 色块连通域的尺寸/填充率/长宽比（排除 Word 图标等大色块）。"""
+    import numpy as np
+    min_px = int(cfg.get(f"{prefix}_min_px", 300))
+    min_w = int(cfg.get(f"{prefix}_min_width", 20))
+    max_w = int(cfg.get(f"{prefix}_max_width", 100))
+    min_h = int(cfg.get(f"{prefix}_min_height", 30))
+    max_h = int(cfg.get(f"{prefix}_max_height", 150))
+    min_fill = float(cfg.get(f"{prefix}_min_fill", 0.2))
+    max_fill = float(cfg.get(f"{prefix}_max_fill", 0.8))
+    min_aspect = float(cfg.get(f"{prefix}_min_aspect", 1.15))
+    max_px = cfg.get(f"{prefix}_max_px")
+    try:
+        import cv2
+        num, _lab, stats, _cent = cv2.connectedComponentsWithStats(mask.astype(np.uint8), 8)
+        for i in range(1, num):
+            area = int(stats[i, cv2.CC_STAT_AREA])
+            ww = int(stats[i, cv2.CC_STAT_WIDTH]); hh = int(stats[i, cv2.CC_STAT_HEIGHT])
+            if area < min_px or ww <= 0 or hh <= 0:
+                continue
+            if max_px is not None and area > int(max_px):
+                continue
+            fill = area / float(ww * hh); aspect = hh / float(ww)
+            if (min_w <= ww <= max_w and min_h <= hh <= max_h
+                    and min_fill <= fill <= max_fill and aspect >= min_aspect):
+                return True
+        return False
+    except Exception:
+        ys, xs = np.where(mask > 0)
+        if len(xs) == 0:
+            return False
+        area = len(xs)
+        if area < min_px or (max_px is not None and area > int(max_px)):
+            return False
+        ww = int(xs.max() - xs.min() + 1); hh = int(ys.max() - ys.min() + 1)
+        if ww <= 0 or hh <= 0:
+            return False
+        fill = area / float(ww * hh); aspect = hh / float(ww)
+        return (min_w <= ww <= max_w and min_h <= hh <= max_h
+                and min_fill <= fill <= max_fill and aspect >= min_aspect)
+
+
 def classify_by_color(entries, rule, class_names, rgb_img, report) -> bool:
     """按气泡/卡片里的蓝色像素形态细分：分享口令 / 直接链接 / 地图位置。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -1018,7 +1127,14 @@ def classify_by_color(entries, rule, class_names, rgb_img, report) -> bool:
                     and h0 >= int(meeting_cfg.get("min_height", 500))
                     and white_frac >= float(meeting_cfg.get("min_white_frac", 0.5))
                     and green_frac <= float(meeting_cfg.get("max_green_frac", 0.2))):
-                target = meeting_cfg.get("to", "tencent_meeting_card")
+                keywords = meeting_cfg.get("require_keywords") or []
+                ok = True
+                if keywords:
+                    texts = _ocr_crop_texts(rgb_img, entry["box"])
+                    joined = "".join(texts).replace(" ", "") if texts is not None else ""
+                    ok = any(str(k).replace(" ", "") in joined for k in keywords)
+                if ok:
+                    target = meeting_cfg.get("to", "tencent_meeting_card")
         if target is None and (name in share_from or name in direct_from):
             # 微信链接蓝（#576B95 风格）：低饱和、偏暗；emoji 眼泪/浅色截图蓝被排除
             blue = ((b - r > 25) & (b - r < 90) & (b - g > 12) & (b - g < 65)
@@ -1049,42 +1165,14 @@ def classify_by_color(entries, rule, class_names, rgb_img, report) -> bool:
             if y_off >= sub.shape[0]:
                 continue
             pr, pg, pb = r[y_off:], g[y_off:], b[y_off:]
-            pin = (pb > 170) & (pb - pr > 80) & (pb - pg > 30)
-            pin_ok = int(pin.sum()) >= int(map_cfg.get("min_pin_px", 300))
+            pin = ((pb > 170) & (pb - pr > 80) & (pb - pg > 30)).astype(np.uint8)
+            pin_ok = False
+            if int(pin.sum()) >= int(map_cfg.get("min_pin_px", 300)) and map_cfg.get("blue_pin", True):
+                pin_ok = _pin_shape_ok(pin, map_cfg, prefix="blue")
             if not pin_ok and map_cfg.get("green_pin", True):
                 gm = ((pg > 140) & (pg - pr > 50) & (pg - pb > 40)).astype(np.uint8)
-                min_g = int(map_cfg.get("green_min_px", 1500))
-                if int(gm.sum()) >= min_g:
-                    try:
-                        import cv2
-                        num, _lab, stats, _cent = cv2.connectedComponentsWithStats(gm, 8)
-                        min_w = int(map_cfg.get("green_min_width", 40))
-                        max_w = int(map_cfg.get("green_max_width", 100))
-                        min_h = int(map_cfg.get("green_min_height", 90))
-                        max_h = int(map_cfg.get("green_max_height", 150))
-                        min_fill = float(map_cfg.get("green_min_fill", 0.2))
-                        max_fill = float(map_cfg.get("green_max_fill", 0.7))
-                        min_aspect = float(map_cfg.get("green_min_aspect", 1.35))
-                        for i in range(1, num):
-                            area = int(stats[i, cv2.CC_STAT_AREA])
-                            ww = int(stats[i, cv2.CC_STAT_WIDTH])
-                            hh = int(stats[i, cv2.CC_STAT_HEIGHT])
-                            if area < min_g or ww <= 0 or hh <= 0:
-                                continue
-                            fill = area / float(ww * hh)
-                            aspect = hh / float(ww)
-                            if (min_w <= ww <= max_w and min_h <= hh <= max_h
-                                    and min_fill <= fill <= max_fill and aspect >= min_aspect):
-                                pin_ok = True
-                                break
-                    except Exception:
-                        ys, xs = np.where(gm > 0)
-                        if len(xs):
-                            ww = int(xs.max() - xs.min() + 1); hh = int(ys.max() - ys.min() + 1)
-                            if ww > 0 and hh > 0:
-                                fill = len(xs) / float(ww * hh); aspect = hh / float(ww)
-                                pin_ok = (40 <= ww <= 100 and 90 <= hh <= 150
-                                          and 0.2 <= fill <= 0.7 and aspect >= 1.35)
+                if int(gm.sum()) >= int(map_cfg.get("green_min_px", 1500)):
+                    pin_ok = _pin_shape_ok(gm, map_cfg, prefix="green")
             if pin_ok:
                 target = "map_location"
         if target is None:
@@ -1384,13 +1472,14 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         reclassified = classify_screenshot_bubbles(entries, shot_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_videos(entries, video_rule_img, class_names, rgb_img, report,
                                        video_template) or reclassified
+        sides_fixed = fix_card_sides(entries, rules.get("fix_card_sides") or {}, class_names, report)
         merged = merge_row_boxes(entries, row_rules, img_path.name, report, gray_img=gray_img)
         inferred = infer_missing_name_labels(
             entries, infer_rule, class_names, W, H, gray_img, img_path.name, report)
         sys_inferred = infer_system_notifications(entries, sys_rule, class_names, rgb_img, report, img_path.name)
         records = []  # str（原样保留的行）或 box record dict
         changed = (spammed or reclassified or merged or inferred or sys_inferred
-                   or ga_inferred or wecom_inferred)
+                   or ga_inferred or wecom_inferred or sides_fixed)
         # 存在群公告条时，内容上边界下移到群公告条下方（标题栏分隔线随之下移）
         eff_boundary_rule = boundary_rule
         if (boundary_rule and boundary_rule.get("enabled", True)

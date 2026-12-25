@@ -307,7 +307,7 @@ class ProcessLabelsTests(unittest.TestCase):
         blue = (104, 120, 154)
         d.rectangle([700, 530, 790, 575], fill=blue)       # 紧凑 91x46
         d.rectangle([400, 1000, 700, 1030], fill=blue)     # 宽 301
-        d.rectangle([750, 1350, 800, 1400], fill=(52, 125, 246))  # 图钉高蓝
+        d.ellipse([740, 1320, 796, 1395], fill=(52, 125, 246))  # 图钉形状（竖椭圆 56x75）
         d.rectangle([700, 1800, 780, 1850], fill=(95, 156, 208))  # 高饱和 emoji 蓝 → 不算
         im.save(img_path)
         rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
@@ -929,6 +929,148 @@ class ProcessLabelsTests(unittest.TestCase):
             self.assertEqual(rep["boxes_reclassified"], 1)
             out = sorted(int(l.split()[0]) for l in (labels / "tr.txt").read_text().splitlines())
             self.assertEqual(out, [8, 9])
+
+    def test_map_pin_rejects_word_icon_like_blob(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {7: "card_share", 35: "map_location"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "classify_type": {"enabled": True,
+                                       "share_code": {"from": []},
+                                       "direct_link": {"from": []},
+                                       "map_location": {"from": ["card_share"],
+                                                        "min_pin_px": 300, "pin_y_min": 264,
+                                                        "green_pin": False,
+                                                        "blue_pin": True, "blue_max_px": 6000,
+                                                        "blue_min_width": 20, "blue_max_width": 100,
+                                                        "blue_min_height": 30, "blue_max_height": 150,
+                                                        "blue_min_fill": 0.2, "blue_max_fill": 0.8,
+                                                        "blue_min_aspect": 1.15}}}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d = ImageDraw.Draw(im)
+            d.rectangle([196, 560, 900, 820], fill=(255, 255, 255))
+            d.rectangle([724, 609, 855, 774], fill=(43, 125, 210))  # Word 蓝色大图标 132x166 fill≈0.89
+            im.save(images / "w.png")
+            (labels / "w.txt").write_text(yline(7, 190, 555, 900, 826) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_reclassified"], 0)
+            self.assertEqual(int((labels / "w.txt").read_text().split()[0]), 7)
+
+    def test_word_file_card_template(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {7: "card_share", 37: "file_card"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "classify_card": {"enabled": True,
+                                       "file": {"templates": ["layout_assets/file_icon_word.png"],
+                                                "min_ncc": 0.55, "to": "file_card"}}}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d = ImageDraw.Draw(im)
+            d.rectangle([190, 555, 900, 826], fill=(255, 255, 255))
+            word = Image.open(ROOT / "layout_assets" / "file_icon_word.png").convert("RGB")
+            im.paste(word, (718, 603))
+            im.save(images / "wf.png")
+            (labels / "wf.txt").write_text(yline(7, 190, 555, 900, 826) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_reclassified"], 1)
+            self.assertEqual(int((labels / "wf.txt").read_text().split()[0]), 37)
+
+    def test_meeting_requires_ocr_keyword(self):
+        from unittest import mock
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {0: "bubble_text", 39: "tencent_meeting_card"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "classify_type": {"enabled": True,
+                                       "share_code": {"from": []},
+                                       "direct_link": {"from": []},
+                                       "map_location": {"from": []},
+                                       "meeting_from_bubble": {
+                                           "from": ["bubble_text", "bubble_text_self"],
+                                           "min_blue_px": 8000, "min_height": 500,
+                                           "min_white_frac": 0.5, "max_green_frac": 0.2,
+                                           "require_keywords": ["腾讯会议"],
+                                           "to": "tencent_meeting_card"}}}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d = ImageDraw.Draw(im)
+            d.rectangle([198, 460, 982, 1826], fill=(255, 255, 255))
+            d.rectangle([240, 700, 840, 820], fill=(87, 107, 149))  # 60000 蓝像素
+            im.save(images / "mt2.png")
+            (labels / "mt2.txt").write_text(yline(0, 198, 460, 982, 1826) + "\n")
+            with mock.patch.object(snap_boxes, "_ocr_crop_texts", return_value=["一个普通链接文本"]):
+                rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+                self.assertEqual(rep["boxes_reclassified"], 0)
+                self.assertEqual(int((labels / "mt2.txt").read_text().split()[0]), 0)
+            with mock.patch.object(snap_boxes, "_ocr_crop_texts", return_value=["邀请您参加腾讯会议"]):
+                rep2 = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+                self.assertEqual(rep2["boxes_reclassified"], 1)
+                self.assertEqual(int((labels / "mt2.txt").read_text().split()[0]), 39)
+
+    def test_fix_card_sides_by_avatar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {12: "avatar_other", 17: "avatar_self", 43: "link_card",
+                     44: "link_card_self", 37: "file_card", 38: "file_card_self"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "fix_card_sides": {"enabled": True,
+                                        "classes": ["link_card", "file_card"],
+                                        "min_y_overlap": 20}}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            self._write("cs", 1126, 2436, [
+                yline(44, 194, 1430, 900, 1880),   # link_card_self + 左侧 avatar_other → link_card
+                yline(12, 36, 1385, 162, 1514),
+                yline(37, 190, 600, 900, 850),     # file_card + 右侧 avatar_self → file_card_self
+                yline(17, 958, 580, 1087, 710),
+            ])
+            rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_reclassified"], 2)
+            classes = sorted(int(l.split()[0]) for l in (self.labels / "cs.txt").read_text().splitlines())
+            self.assertEqual(classes, [12, 17, 38, 43])
+
+    def test_classify_video_from_notification_banner(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {4: "bubble_video", 18: "notification_banner"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "classify_video": {
+                         "enabled": True,
+                         "template": str(ROOT / "layout_assets" / "video_play_icon.png"),
+                         "white_threshold": 225, "min_ncc": 0.7,
+                         "from": ["notification_banner", "sticker"]}}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            tpl = Image.open(ROOT / "layout_assets" / "video_play_icon.png").convert("L")
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d = ImageDraw.Draw(im)
+            d.rectangle([202, 1680, 766, 2104], fill=(40, 40, 40))
+            white_layer = Image.new("RGB", tpl.size, (255, 255, 255))
+            im.paste(white_layer, (202 + 141, 1680 + 206), tpl.point(lambda v: 255 if v > 127 else 0))
+            im.save(images / "vv.png")
+            (labels / "vv.txt").write_text(yline(18, 202, 1674, 770, 2108) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_reclassified"], 1)
+            self.assertEqual(int((labels / "vv.txt").read_text().split()[0]), 4)
 
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")

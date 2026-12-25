@@ -9,9 +9,7 @@ classes:
   bubble_text:        {x1: 190, height_ladder: [131, 199, 260, 330], max_height_delta: 30}
   bubble_image:       {x1: 193}
   bubble_voice:       {x1: 197, height: 130}
-  redpacket:          {x1: 196, width: 703, height_ladder: [265, 331], max_height_delta: 30}
-  redpacket_self:     {x2: 930, height_ladder: [265, 331], max_height_delta: 30}
-  # 转账卡片与红包卡片同为橙底，几何一致
+  # 转账卡片与红包卡片同为橙底；转账卡片尺寸固定，红包卡片（含自定义封面）尺寸不固定
   transfer:           {x1: 196, width: 703, height_ladder: [265, 331], max_height_delta: 30}
   transfer_self:      {x2: 930, height_ladder: [265, 331], max_height_delta: 30}
   bubble_text_self:   {x2: 930, height_ladder: [129, 261, 674], max_height_delta: 30}
@@ -75,6 +73,8 @@ classify_type:
     min_height: 500
     min_white_frac: 0.5
     max_green_frac: 0.2
+    # 需 OCR 到会议关键字才算腾讯会议卡片，避免长文本链接气泡被误判（如 0018）
+    require_keywords: [腾讯会议, meeting.tencent.com]
     to: tencent_meeting_card
   share_code:
     from: [bubble_text, bubble_text_self]
@@ -96,6 +96,16 @@ classify_type:
     min_pin_px: 300
     # 地图 pin 只在内容区(y>=264)里找，避免标题栏蓝色“企业微信”图标被误判为 pin
     pin_y_min: 264
+    # 蓝色 pin 形态约束：区别于 Word 蓝色大图标等大面积蓝色块
+    blue_pin: true
+    blue_max_px: 6000
+    blue_min_width: 20
+    blue_max_width: 100
+    blue_min_height: 30
+    blue_max_height: 150
+    blue_min_fill: 0.2
+    blue_max_fill: 0.8
+    blue_min_aspect: 1.15
     # 腾讯地图绿色定位点（棒棒糖：空心圆+竖杆），区别于 Excel 实心绿图标
     green_pin: true
     green_min_px: 1500
@@ -211,7 +221,7 @@ classify_video:
   template: layout_assets/video_play_icon.png
   white_threshold: 225
   min_ncc: 0.7
-  from: [bubble_image, bubble_image_self]
+  from: [bubble_image, bubble_image_self, notification_banner, sticker]
 
 classify_card:
   # card_share/_self 细分：腾讯会议邀请 / 链接卡片 / 文件卡片 / 群聊邀请 / 纯文字回退（地图位置由 classify_type 处理）
@@ -228,7 +238,7 @@ classify_card:
     to: link_card
   file:
     templates: [layout_assets/file_icon_filled.png, layout_assets/file_icon_dashed.png,
-                layout_assets/file_icon_excel.png]
+                layout_assets/file_icon_excel.png, layout_assets/file_icon_word.png]
     min_ncc: 0.55
     to: file_card
   group_invite:
@@ -249,11 +259,18 @@ infer_name_label:
   pad_bottom: 13
   pad_right: 3
 
+fix_card_sides:
+  # 卡片类左右归属按头像校正：左侧 avatar_other 重叠→对方，右侧 avatar_self 重叠→自己
+  enabled: true
+  classes: [card_share, link_card, file_card, group_invite_card, tencent_meeting_card,
+            redpacket, transfer, map_location]
+  min_y_overlap: 20
+
 overlap_resolve:
   # 分类不能叠加：重叠达到阈值时只保留外层/更具体的框（bubble_text 等通用类让位）
   min_overlap: 0.8
-  generic_classes: [bubble_text, bubble_text_self]
-  protected_classes: [title_bar, group_announcement]
+  generic_classes: [bubble_text, bubble_text_self, bubble_image, bubble_image_self]
+  protected_classes: [title_bar, group_announcement, name_label]
 
 bands:
   # 状态栏/标题栏：只有框完全落在带内（完全在状态栏以上 / 分隔线以上）才丢弃，跨过的保留
