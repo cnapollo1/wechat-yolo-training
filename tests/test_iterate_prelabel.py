@@ -30,6 +30,13 @@ class PrelabelTests(unittest.TestCase):
         classes = (self.root / "rounds" / "round-01" / "pending" / "labels" / "classes.txt").read_text().splitlines()
         self.assertEqual(classes, ["bubble_text", "bubble_text_self"])
         self.assertEqual(m["state"], "prelabeled")
+        import json
+        scene_tags = json.loads((self.root / "rounds" / "round-01" / "pending" / "scene_tags.json").read_text())
+        self.assertIn("a", scene_tags)
+        self.assertIn("bubble_text", scene_tags["a"]["scenes"])
+        self.assertEqual(scene_tags["a"]["chat_type"], "single")
+        self.assertTrue(scene_tags["a"]["layout"]["has_other"])
+        self.assertEqual(m["prelabel"]["scene_tags"]["images"], 1)
 
     def test_requires_selected_state(self):
         manifest.save_manifest(self.root, 1, {"round": 1, "state": "prelabeled"})

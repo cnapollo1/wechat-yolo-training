@@ -4,6 +4,7 @@ train_labels: dataset/labels/train
 val_images: dataset/images/val
 val_labels: dataset/labels/val
 pool_raw: pool/raw
+pool_index: pool/index.json
 rounds_dir: rounds
 current_model: runs/train/wechat-yolo-r02/weights/best.pt
 
@@ -19,6 +20,47 @@ select:
   ocr_anchor: true
   ocr_min_conf: 0.5
   dedupe: true
+  stratify:
+    enabled: true
+    quotas:
+      rare: 0.25
+      single: 0.3
+      group: 0.3
+      boundary: 0.15
+    # 训练样本缺失/极少的类别：优先用稀有场景配额补采
+    rare_classes:
+      - bubble_forward
+      - bubble_forward_self
+      - card_share
+      - card_share_self
+      - redpacket
+      - redpacket_self
+      - call_record
+      - call_record_self
+      - unread_badge
+      - notification_banner
+      - bubble_video
+      - bubble_video_self
+      - bubble_quote_self
+      - bubble_voice_self
+      - transfer
+      - transfer_self
+      - sticker_self
+      - share_code
+      - share_code_self
+      - direct_link
+      - direct_link_self
+      - map_location
+      - map_location_self
+      - file_card
+      - file_card_self
+      - tencent_meeting_card
+      - tencent_meeting_card_self
+      - group_invite_card
+      - group_invite_card_self
+      - link_card
+      - link_card_self
+      - wecom_icon
 
 prelabel:
   high_conf: 0.7

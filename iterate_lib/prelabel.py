@@ -141,15 +141,21 @@ def prelabel_round(root: Path = ROOT, round_no: int | None = None,
             if proc.returncode != 0:
                 raise RuntimeError(f"snap_boxes 失败: {proc.stderr.strip()[:300]}")
 
-    from . import chattype
+    from . import chattype, pool_index
 
     chat_types: dict[str, str] = {}
+    scene_tags: dict[str, dict] = {}
     for img in images:
         lf = labels_dir / f"{img.stem}.txt"
-        if lf.exists():
-            chat_types[img.stem] = chattype.infer_chat_type(lf, img, names)
+        if not lf.exists():
+            continue
+        tags = pool_index.tags_from_label_file(lf, img, names)
+        chat_types[img.stem] = tags["chat_type"]
+        scene_tags[img.stem] = tags
     (pending / "chat_types.json").write_text(
         json.dumps(chat_types, ensure_ascii=False, indent=2), encoding="utf-8")
+    (pending / "scene_tags.json").write_text(
+        json.dumps(scene_tags, ensure_ascii=False, indent=2), encoding="utf-8")
 
     snap_report: dict = {}
     snap_report_path = pending / "snap_report.json"
@@ -177,6 +183,7 @@ def prelabel_round(root: Path = ROOT, round_no: int | None = None,
             "group": sum(1 for v in chat_types.values() if v == "group"),
             "single": sum(1 for v in chat_types.values() if v == "single"),
         },
+        "scene_tags": {"file": "pending/scene_tags.json", "images": len(scene_tags)},
         "card_share_review": {
             "checked": card_review["checked"],
             "without_link_icon": len(card_without_icon),

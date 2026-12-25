@@ -15,6 +15,7 @@ DEFAULTS = {
     "val_images": "dataset/images/val",
     "val_labels": "dataset/labels/val",
     "pool_raw": "pool/raw",
+    "pool_index": "pool/index.json",
     "rounds_dir": "rounds",
     "current_model": "runs/detect/runs/train/wechat-yolo-v12-29imgs/weights/best.pt",
     "data": {"only_ios": False, "ios_resolution": [1126, 2436]},
@@ -25,6 +26,11 @@ DEFAULTS = {
         "ocr_anchor": True,
         "ocr_min_conf": 0.5,
         "dedupe": True,
+        "stratify": {
+            "enabled": False,
+            "quotas": {"rare": 0.25, "single": 0.3, "group": 0.3, "boundary": 0.15},
+            "rare_classes": [],
+        },
     },
     "prelabel": {"high_conf": 0.7, "low_conf_floor": 0.25, "snap": True},
     "train": {

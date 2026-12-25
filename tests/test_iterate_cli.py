@@ -26,6 +26,12 @@ class CliTests(unittest.TestCase):
         r = self._run("--help")
         self.assertEqual(r.returncode, 0)
         self.assertIn("select", r.stdout)
+        self.assertIn("tag-pool", r.stdout)
+
+    def test_tag_pool_help(self):
+        r = self._run("tag-pool", "--help")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("--force", r.stdout)
 
 
 if __name__ == "__main__":

@@ -7,9 +7,85 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-from . import config, dataset, manifest
+from . import config, dataset, manifest, pool_index
 
 ROOT = config.ROOT
+BOUNDARY_LAYOUT_KEYS = pool_index.BOUNDARY_LAYOUT_KEYS
+
+
+def bucket_for_tags(tags: dict | None, rare_classes) -> str:
+    """给候选分配唯一分层桶：rare > boundary > single/group > other。"""
+    tags = tags or {}
+    scenes = set(tags.get("scenes") or [])
+    if scenes & set(rare_classes or []):
+        return "rare"
+    layout = tags.get("layout") or {}
+    if any(layout.get(k) for k in BOUNDARY_LAYOUT_KEYS):
+        return "boundary"
+    chat_type = tags.get("chat_type")
+    if chat_type in ("single", "group"):
+        return chat_type
+    return "other"
+
+
+def allocate_slots(batch_size: int, quotas: dict) -> dict[str, int]:
+    """最大余数法把 batch_size 按配额分成整数槽位；配额会被归一化。"""
+    if batch_size <= 0:
+        return {}
+    clean = {str(b): max(0.0, float(q)) for b, q in (quotas or {}).items()}
+    total = sum(clean.values())
+    if total <= 0:
+        return {b: 0 for b in clean}
+    raw = {b: q / total * batch_size for b, q in clean.items()}
+    slots = {b: int(raw[b]) for b in raw}
+    remain = batch_size - sum(slots.values())
+    order = sorted(clean.keys(), key=lambda b: (-(raw[b] - slots[b]), list(clean).index(b)))
+    for b in order:
+        if remain <= 0:
+            break
+        slots[b] += 1
+        remain -= 1
+    return slots
+
+
+def select_stratified(candidates: list[dict], batch_size: int, strat_cfg: dict,
+                      rare: bool = False) -> list[dict]:
+    """按配置的分层配额选图；桶内按分数降序，配额不足用剩余候选按分数补齐。"""
+    def sort_key(c):
+        if rare:
+            return (c["signals"].get("rare_hits", 0), c["score"])
+        return (c["score"],)
+
+    ordered = sorted(candidates, key=sort_key, reverse=True)
+    if not strat_cfg or not strat_cfg.get("enabled", True):
+        return ordered[:batch_size]
+    rare_classes = strat_cfg.get("rare_classes") or []
+    quotas = strat_cfg.get("quotas") or {}
+    for c in ordered:
+        c["bucket"] = bucket_for_tags(c.get("tags"), rare_classes)
+    slots = allocate_slots(batch_size, quotas)
+    chosen: list[dict] = []
+    seen: set[int] = set()
+    for b in quotas:
+        n = slots.get(b, 0)
+        if n <= 0:
+            continue
+        for c in ordered:
+            if n <= 0:
+                break
+            if id(c) in seen or c.get("bucket") != b:
+                continue
+            chosen.append(c)
+            seen.add(id(c))
+            n -= 1
+    if len(chosen) < batch_size:
+        for c in ordered:
+            if len(chosen) >= batch_size:
+                break
+            if id(c) not in seen:
+                chosen.append(c)
+                seen.add(id(c))
+    return chosen
 
 
 def _state_path(root: Path) -> Path:
@@ -74,23 +150,33 @@ def select_round(root: Path = ROOT, round_no: int | None = None,
     if scorer is None:
         scorer = _default_scorer(root, cfg)
 
+    strat_cfg = (cfg.get("select") or {}).get("stratify") or {}
+    strat_enabled = bool(strat_cfg.get("enabled", False))
+    pool_tags = pool_index.load_index(root, cfg) if strat_enabled else {}
     candidates = []
     for img in images:
         digest = dataset.md5_file(img)
         if digest in skip:
             continue
         signals, score = scorer(img)
+        index_entry = pool_tags.get(img.name) or {}
+        tags = index_entry.get("tags") if isinstance(index_entry, dict) else None
         candidates.append({
             "src": str(img), "score": float(score), "signals": signals, "_hash": digest,
+            "tags": tags or {},
         })
 
-    if rare:
-        candidates.sort(key=lambda c: (c["signals"].get("rare_hits", 0), c["score"]), reverse=True)
-    else:
-        candidates.sort(key=lambda c: c["score"], reverse=True)
-
     n = int(batch_size if batch_size is not None else cfg["select"]["batch_size"])
-    selected = candidates[:n]
+    if strat_enabled:
+        for c in candidates:
+            c["bucket"] = bucket_for_tags(c.get("tags"), strat_cfg.get("rare_classes") or [])
+        selected = select_stratified(candidates, n, strat_cfg, rare=rare)
+    else:
+        if rare:
+            candidates.sort(key=lambda c: (c["signals"].get("rare_hits", 0), c["score"]), reverse=True)
+        else:
+            candidates.sort(key=lambda c: c["score"], reverse=True)
+        selected = candidates[:n]
 
     pending_images = manifest.round_dir(root, round_no) / "pending" / "images"
     pending_images.mkdir(parents=True, exist_ok=True)
@@ -105,8 +191,17 @@ def select_round(root: Path = ROOT, round_no: int | None = None,
         "select": {
             "batch_size": n,
             "pool_size": len(images),
+            "stratify": {
+                "enabled": strat_enabled,
+                "quotas": strat_cfg.get("quotas") if strat_enabled else None,
+                "bucket_counts": {
+                    b: sum(1 for c in selected if c.get("bucket") == b)
+                    for b in sorted({c.get("bucket") for c in selected if c.get("bucket")})
+                } if strat_enabled else {},
+            },
             "selected": [
-                {"src": c["src"], "score": c["score"], "signals": c["signals"]}
+                {"src": c["src"], "score": c["score"], "signals": c["signals"],
+                 **({"bucket": c["bucket"]} if c.get("bucket") else {})}
                 for c in selected
             ],
         },

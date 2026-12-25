@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 
 from iterate_lib import (  # noqa: E402
     merge as merge_mod,
+    pool_index as pool_index_mod,
     prelabel as prelabel_mod,
     select as select_mod,
     status as status_mod,
@@ -52,6 +53,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--imgsz", type=int, default=None)
     p.add_argument("--accept", action="store_true")
 
+    p = sub.add_parser("tag-pool", help="池截图自动预打标（生成 pool/index.json）")
+    _add_json_flag(p)
+    p.add_argument("--force", action="store_true")
+    p.add_argument("--max-images", type=int, default=None)
+
     p = sub.add_parser("status", help="状态汇总")
     _add_json_flag(p)
     return parser
@@ -69,6 +75,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "train":
             out = train_mod.train_round(round_no=args.round, epochs=args.epochs,
                                         imgsz=args.imgsz, accept=args.accept)
+        elif args.cmd == "tag-pool":
+            out = pool_index_mod.tag_pool(force=args.force, max_images=args.max_images)
         else:
             out = status_mod.status_report()
     except Exception as exc:  # noqa: BLE001

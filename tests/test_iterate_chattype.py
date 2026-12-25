@@ -42,6 +42,28 @@ class ChatTypeTests(unittest.TestCase):
         ])
         self.assertEqual(chattype.infer_chat_type(p, self.img, self.names), "group")
 
+    def test_from_boxes_group_by_name_label(self):
+        entries = [{"cls": 1, "box": [400, 100, 700, 140]}]
+        self.assertEqual(chattype.infer_chat_type_from_boxes(entries, self.img, self.names), "group")
+
+    def test_from_boxes_single_with_repeated_avatar(self):
+        entries = [
+            {"cls": 2, "box": [10, 10, 61, 61]},
+            {"cls": 2, "box": [10, 100, 61, 151]},
+        ]
+        self.assertEqual(chattype.infer_chat_type_from_boxes(entries, self.img, self.names), "group")
+        same = [
+            {"cls": 2, "box": [10, 10, 61, 61]},
+            {"cls": 2, "box": [10, 200, 61, 251]},
+        ]
+        # 同头像重复出现（相同像素）→ 单聊
+        im = Image.new("RGB", (200, 400), (240, 240, 240))
+        d = ImageDraw.Draw(im)
+        d.rectangle([10, 10, 60, 60], fill=(200, 10, 10))
+        d.rectangle([10, 200, 60, 250], fill=(200, 10, 10))
+        p = self.root / "same.png"; im.save(p)
+        self.assertEqual(chattype.infer_chat_type_from_boxes(same, p, self.names), "single")
+
     def test_single_av_same_avatar_repeated(self):
         p = self._label([
             "2 0.175 0.0875 0.25 0.125",
