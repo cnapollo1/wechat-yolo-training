@@ -1398,6 +1398,33 @@ class RuleFixAdditionalTests(unittest.TestCase):
         self.assertAlmostEqual((yc - h / 2) * 2436, 1236, delta=3)
         self.assertAlmostEqual((yc + h / 2) * 2436, 1578, delta=3)
 
+    def test_filter_truncated_timestamp_and_system_reclass(self):
+        from PIL import ImageDraw
+        names = {11: "system_notification", 14: "timestamp"}
+        rules = {"content_boundary": {"enabled": True, "y_min": 264, "y_max": 2141},
+                 "filter_truncated_timestamps": {
+                     "enabled": True, "classes": ["timestamp", "system_notification"],
+                     "min_height": 45, "boundary_tolerance": 3,
+                     "system_keywords": ["撤回", "拍了拍", "已添加", "加入了群聊"]}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([300, 264, 800, 296], fill=(165, 165, 165))
+        # 截断的日期时间 → 丢弃
+        _, out = self._run(img, "tt", [self._yline(14, 300, 264, 800, 296)], rules, names,
+                           patches={"_ocr_crop_texts": ["2025年11月14日 08:08"]})
+        self.assertEqual(out, [])
+        # 原始框跨过顶边界（y1<264）时同样生效
+        _, out1b = self._run(img, "tt2", [self._yline(14, 300, 250, 800, 296)], rules, names,
+                             patches={"_ocr_crop_texts": ["2025年11月14日 08:08"]})
+        self.assertEqual(out1b, [])
+        # 截断的系统提示文本 → 改判 system_notification，保留
+        _, out2 = self._run(img, "tsys", [self._yline(14, 300, 264, 800, 296)], rules, names,
+                            patches={"_ocr_crop_texts": ["你撤回了一条消息"]})
+        self.assertEqual([int(p[0]) for p in out2], [11])
+        _, out2b = self._run(img, "tsys2", [self._yline(14, 300, 250, 800, 296)], rules, names,
+                             patches={"_ocr_crop_texts": ["你撤回了一条消息"]})
+        self.assertEqual([int(p[0]) for p in out2b], [11])
+
     def test_video_side_fixed_by_avatar(self):
         from PIL import ImageDraw
         names = {4: "bubble_video", 22: "bubble_video_self", 17: "avatar_self"}

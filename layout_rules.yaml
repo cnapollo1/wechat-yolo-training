@@ -401,6 +401,15 @@ fix_card_sides:
   classes: [card_share, link_card, file_card, group_invite_card, tencent_meeting_card,
             redpacket, transfer, map_location, bubble_video]
 
+filter_truncated_timestamps:
+  # 顶部内容边界/底部输入栏边界处被截断、高度过小的时间戳不标注；
+  # 若其 OCR 实际是“撤回/加入群聊…”等系统提示，则改判 system_notification
+  enabled: true
+  classes: [timestamp, system_notification]
+  min_height: 45
+  boundary_tolerance: 3
+  system_keywords: [撤回, 拍了拍, 已添加, 加入了群聊, 领取了, 通过了你的朋友验证]
+
 filter_title_bar:
   # 标题栏只在屏幕顶部；模型偶尔把底部图片误判成 title_bar，需丢弃
   enabled: true

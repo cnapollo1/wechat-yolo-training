@@ -971,6 +971,65 @@ def filter_blank_avatars(entries, rule, class_names, rgb_img, report, image_name
     return changed
 
 
+def filter_truncated_timestamps(entries, rule, class_names, rgb_img, report,
+                                boundary_rule, image_name="") -> bool:
+    """边界处被截断、高度过小的时间戳丢弃；系统提示文本则改判 system_notification。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    import re as _re
+    from_names = set(rule.get("classes") or ["timestamp", "system_notification"])
+    min_h = float(rule.get("min_height", 45))
+    tol = float(rule.get("boundary_tolerance", 3))
+    sys_kw = [str(k) for k in (rule.get("system_keywords") or [])]
+    ts_pattern = _re.compile(
+        r"(?:\d{1,4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日|"
+        r"\d{1,2}\s*[:：]\s*\d{2}|昨天|星期[一二三四五六日天]|上午|下午|晚上")
+    br = boundary_rule or {}
+    top_b = float(br.get("y_min", 264)) if br.get("enabled", True) else 264.0
+    bot_b = float(br.get("y_max", 2141)) if br.get("enabled", True) and br.get("y_max") is not None else 2141.0
+    name_to_id = {v: k for k, v in class_names.items()}
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged"):
+            continue
+        name = entry.get("name")
+        if name not in from_names:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        # 截断框在吸附/裁切前可能跨过边界：按与内容边界相交后的有效高度判断
+        cy1 = max(y1, top_b); cy2 = min(y2, bot_b)
+        h = cy2 - cy1
+        if h <= 0 or h >= min_h:
+            continue
+        at_top = y1 <= top_b + tol and y2 > top_b
+        at_bottom = y2 >= bot_b - tol and y1 < bot_b
+        if not (at_top or at_bottom):
+            continue
+        texts = _ocr_crop_texts(rgb_img, [x1, cy1, x2, cy2])
+        joined = "".join(texts) if texts else ""
+        if name == "timestamp" and joined and any(k in joined for k in sys_kw):
+            target = "system_notification"
+            new_id = name_to_id.get(target)
+            if new_id is not None:
+                entry["cls_id"] = new_id
+                entry["name"] = target
+                entry["reclassified"] = True
+                report["boxes_reclassified"] += 1
+                changed = True
+            continue
+        if joined and ts_pattern.search(joined):
+            entry["merged"] = True
+            report["boxes_dropped"] += 1
+            report["items"].append({
+                "image": image_name, "class": name,
+                "before": [float(v) for v in entry["box"]], "after": None,
+                "flag": False, "error": None, "band": None,
+                "dropped": True, "reason": "truncated_timestamp",
+            })
+            changed = True
+    return changed
+
+
 def filter_title_bars(entries, rule, report, image_name="") -> bool:
     """标题栏只允许出现在顶部标题区；底部其它位置的 title_bar 误检丢弃。"""
     if not rule or not rule.get("enabled", True):
@@ -2308,6 +2367,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         clipped_ts_rule = rules.get("classify_clipped_timestamp") or {}
         avatar_filter_rule = rules.get("filter_avatar") or {}
         title_filter_rule = rules.get("filter_title_bar") or {}
+        trunc_ts_rule = rules.get("filter_truncated_timestamps") or {}
         call_bubble_rule = rules.get("classify_call_record_bubble") or {}
         extra_rgb = (bool(img_infer_rule) and bool(img_infer_rule.get("enabled", True))) or (
             bool(sticker_text_rule) and bool(sticker_text_rule.get("enabled", True))) or (
@@ -2320,6 +2380,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             bool(clipped_ts_rule) and bool(clipped_ts_rule.get("enabled", True))) or (
             bool(avatar_filter_rule) and bool(avatar_filter_rule.get("enabled", True))) or (
             bool(call_bubble_rule) and bool(call_bubble_rule.get("enabled", True))) or (
+            bool(trunc_ts_rule) and bool(trunc_ts_rule.get("enabled", True))) or (
             bool(voice_text_rule) and bool(voice_text_rule.get("enabled", True))) or (
             bool(transfer_rule_img) and bool(transfer_rule_img.get("enabled", True))) or (
             bool(ga_infer_rule) and bool(ga_infer_rule.get("enabled", True))) or (
@@ -2408,6 +2469,11 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                 float(boundary_rule["y_min_group_announcement"]))
             eff_boundary_rule["exclude"] = sorted(
                 set(boundary_rule.get("exclude") or []) | {"group_announcement"})
+        trunc_ts = filter_truncated_timestamps(
+            entries, trunc_ts_rule, class_names, rgb_img, report,
+            eff_boundary_rule, img_path.name)
+        if trunc_ts:
+            changed = True
         for entry in entries:
             if entry.get("malformed"):
                 records.append(entry["raw"])

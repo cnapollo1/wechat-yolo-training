@@ -44,8 +44,8 @@ def find_title_badge(image_path: Path) -> tuple[int, int, int, int] | None:
             & ((sub.max(axis=2) - sub.min(axis=2)) < 30)).sum()
     if int(dark) < 20:
         return None
-    return (max(0, bx1 - 2), max(0, by1 - 2),
-            min(a.shape[1], bx2 + 2), min(a.shape[0], by2 + 2))
+    # 未读角标位置/尺寸由固定标题栏布局决定：Y1/Y2 固定，X2 紧贴灰色圆右侧
+    return (94, 160, 170, 236)
 
 
 def find_title_box(image_path: Path, badge=None) -> tuple[int, int, int, int] | None:
@@ -138,6 +138,10 @@ def prelabel_round(root: Path = ROOT, round_no: int | None = None,
         preds = predictor(img)
         lines = []
         for d in preds:
+            if title_id is not None and int(d["cls"]) == title_id:
+                continue  # 标题栏统一由像素动态生成，避免模型框覆盖左侧
+            if badge_id is not None and int(d["cls"]) == badge_id:
+                continue  # 未读角标统一由 find_title_badge 固定几何生成
             x1, y1, x2, y2 = d["xyxy"]
             xc = (x1 + x2) / 2.0 / width
             yc = (y1 + y2) / 2.0 / height

@@ -94,6 +94,29 @@ class PrelabelTests(unittest.TestCase):
         xc, yc, w, h = map(float, title_line[1:])
         self.assertGreater((xc - w / 2) * 1126, badge[2])
 
+    def test_model_title_badge_predictions_ignored(self):
+        from PIL import ImageDraw
+        img_path = self.root / "rounds" / "round-01" / "pending" / "images" / "a.png"
+        im = Image.new("RGB", (1126, 2436), (238, 238, 238))
+        d = ImageDraw.Draw(im)
+        d.rectangle([300, 170, 600, 225], fill=(10, 10, 10))
+        im.save(img_path)
+        (self.root / "dataset" / "wechat.yaml").write_text(
+            "names:\n  0: bubble_text\n  1: title_bar\n  15: unread_badge\n")
+        m = prelabel.prelabel_round(
+            self.root, 1,
+            predictor=lambda p: [
+                {"cls": 0, "conf": 0.9, "xyxy": [190, 300, 600, 431]},
+                {"cls": 1, "conf": 0.9, "xyxy": [150, 100, 700, 260]},   # 模型 title_bar（应忽略）
+                {"cls": 15, "conf": 0.9, "xyxy": [100, 140, 220, 260]},   # 模型角标（应忽略）
+            ],
+            snap=False)
+        lines = (self.root / "rounds" / "round-01" / "pending" / "labels" / "a.txt").read_text().splitlines()
+        title_lines = [l.split() for l in lines if int(l.split()[0]) == 1]
+        self.assertEqual(len(title_lines), 1)
+        badge_lines = [l.split() for l in lines if int(l.split()[0]) == 15]
+        self.assertEqual(badge_lines, [])
+
     def test_title_box_excludes_colored_icon(self):
         from PIL import ImageDraw
         img_path = self.root / "rounds" / "round-01" / "pending" / "images" / "a.png"
