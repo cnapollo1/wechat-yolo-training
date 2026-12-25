@@ -1419,6 +1419,13 @@ class RuleFixAdditionalTests(unittest.TestCase):
         _, out = self._run(img, "vid", [self._yline(20, 365, 664, 926, 975)],
                            rules, names, patches={"_ocr_crop_texts": ["0:56"]})
         self.assertEqual([int(p[0]) for p in out], [22])
+        # 截图里很多文字含时间、或过矮的半截时间戳，不能误判视频
+        _, out2 = self._run(img, "shot", [self._yline(20, 365, 664, 926, 975)],
+                            rules, names, patches={"_ocr_crop_texts": ["20:32", "个评价", "问答"]})
+        self.assertEqual([int(p[0]) for p in out2], [20])
+        _, out3 = self._run(img, "clip", [self._yline(20, 412, 149, 724, 305)],
+                            rules, names, patches={"_ocr_crop_texts": ["20:54"]})
+        self.assertEqual([int(p[0]) for p in out3], [20])
 
     def test_filter_blank_avatar(self):
         from PIL import ImageDraw

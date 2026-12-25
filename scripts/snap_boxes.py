@@ -1574,13 +1574,15 @@ def classify_videos(entries, rule, class_names, rgb_img, report, template) -> bo
         score = _template_max(mask, template)
         has_play = score is not None and score >= min_ncc
         if not has_play:
-            # 白底/明亮缩略图模板匹配分数会偏低，右下角时长（如 0:56）也可佐证视频
+            # 白底/明亮缩略图模板匹配分数会偏低，右下角时长（如 0:56）也可佐证视频；
+            # 必须整框只 OCR 到一个短时长且框足够大，避免把截图/时间戳误判成视频
             pattern = rule.get("duration_regex")
-            if pattern:
+            min_dur_h = int(rule.get("min_duration_height", 200))
+            if pattern and (iy2 - iy1) >= min_dur_h:
                 import re as _re
                 texts = _ocr_crop_texts(rgb_img, entry["box"])
-                joined = "".join(texts).replace(" ", "") if texts else ""
-                has_play = bool(joined and _re.search(pattern, joined))
+                if texts and len(texts) == 1 and _re.fullmatch(pattern, texts[0].replace(" ", "")):
+                    has_play = True
         if not has_play:
             continue
         target = "bubble_video_self" if str(name).endswith("_self") else "bubble_video"
