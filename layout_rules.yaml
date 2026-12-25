@@ -196,6 +196,16 @@ classify_transfer:
   label_region_width: 220
   label_region_height: 120
 
+classify_voice_text:
+  # 模型把只有一个点号/极短文字的白气泡误判为 bubble_voice（语音气泡）时反向纠正：
+  # 真实语音气泡有波形图标+时长数字（深色像素≥800），短文字气泡几乎无深色像素
+  enabled: true
+  from: [bubble_voice, bubble_voice_self]
+  dark_threshold: 140
+  max_dark_px: 200
+  max_dark_frac: 0.005
+  min_height: 100
+
 classify_sticker_bubble:
   # bubble_text 框内彩色像素多、深色极少、非绿色文本气泡背景（表情包/动图）→ 改判 sticker / sticker_self
   enabled: true

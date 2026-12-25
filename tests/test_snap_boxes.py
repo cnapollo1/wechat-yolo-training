@@ -1072,6 +1072,36 @@ class ProcessLabelsTests(unittest.TestCase):
             self.assertEqual(rep["boxes_reclassified"], 1)
             self.assertEqual(int((labels / "vv.txt").read_text().split()[0]), 4)
 
+    def test_voice_bubble_with_tiny_text_becomes_bubble_text(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {0: "bubble_text", 3: "bubble_voice", 1: "bubble_text_self", 21: "bubble_voice_self"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "classify_voice_text": {
+                         "enabled": True, "from": ["bubble_voice", "bubble_voice_self"],
+                         "dark_threshold": 140, "max_dark_px": 200,
+                         "max_dark_frac": 0.005, "min_height": 100}}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d = ImageDraw.Draw(im)
+            d.rounded_rectangle([197, 500, 332, 630], radius=12, fill=(255, 255, 255))
+            d.ellipse([241, 561, 247, 567], fill=(20, 20, 20))          # 只有一个点号的短文字
+            d.rounded_rectangle([197, 900, 476, 1030], radius=12, fill=(255, 255, 255))
+            for i in range(120):                                         # 模拟语音波形/时长（大量深色像素）
+                d.rectangle([220 + (i % 20) * 10, 930 + (i // 20) * 8,
+                             226 + (i % 20) * 10, 936 + (i // 20) * 8], fill=(90, 90, 90))
+            im.save(images / "vt.png")
+            (labels / "vt.txt").write_text(
+                yline(3, 197, 500, 332, 630) + "\n" + yline(3, 197, 900, 476, 1030) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_reclassified"], 1)
+            classes = sorted(int(l.split()[0]) for l in (labels / "vt.txt").read_text().splitlines())
+            self.assertEqual(classes, [0, 3])
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)

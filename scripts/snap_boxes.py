@@ -615,6 +615,52 @@ def classify_transfer_cards(entries, rule, class_names, rgb_img, report, templat
     return changed
 
 
+def classify_voice_texts(entries, rule, class_names, rgb_img, report) -> bool:
+    """语音气泡框内几乎无深色像素（无波形/时长）→ 实为短文字气泡，改回 bubble_text(_self)。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    from_names = set(rule.get("from") or [])
+    name_to_id = {v: k for k, v in class_names.items()}
+    dark_th = int(rule.get("dark_threshold", 140))
+    max_px = int(rule.get("max_dark_px", 200))
+    max_frac = float(rule.get("max_dark_frac", 0.005))
+    min_h = int(rule.get("min_height", 100))
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged") or entry.get("reclassified"):
+            continue
+        name = entry.get("name")
+        if name not in from_names:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        ix1 = max(0, int(round(x1))); iy1 = max(0, int(round(y1)))
+        ix2 = min(arr.shape[1], int(round(x2))); iy2 = min(arr.shape[0], int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1 or (iy2 - iy1) < min_h:
+            continue
+        sub = arr[iy1:iy2, ix1:ix2]
+        luma = sub.mean(axis=2)
+        sat = sub.max(axis=2) - sub.min(axis=2)
+        dark = int(((luma < dark_th) & (sat < 60)).sum())
+        frac = dark / float((ix2 - ix1) * (iy2 - iy1))
+        if not (dark <= max_px and frac <= max_frac):
+            continue
+        target = "bubble_text_self" if str(name).endswith("_self") else "bubble_text"
+        new_id = name_to_id.get(target)
+        if new_id is None:
+            continue
+        entry["cls_id"] = new_id
+        entry["name"] = target
+        entry["reclassified"] = True
+        report["boxes_reclassified"] += 1
+        changed = True
+    return changed
+
+
 def classify_sticker_bubbles(entries, rule, class_names, rgb_img, report) -> bool:
     """bubble_text 框内几乎无深色文字（表情包/动图）→ 改判 sticker / sticker_self。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -1426,9 +1472,11 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         ga_infer_rule = rules.get("infer_group_announcement") or {}
         video_rule_img = rules.get("classify_video") or {}
         shot_rule = rules.get("classify_screenshot_bubble") or {}
+        voice_text_rule = rules.get("classify_voice_text") or {}
         sticker_rule = rules.get("classify_sticker_bubble") or {}
         banner_rule = rules.get("classify_notification_banner") or {}
-        extra_rgb = (bool(transfer_rule_img) and bool(transfer_rule_img.get("enabled", True))) or (
+        extra_rgb = (bool(voice_text_rule) and bool(voice_text_rule.get("enabled", True))) or (
+            bool(transfer_rule_img) and bool(transfer_rule_img.get("enabled", True))) or (
             bool(ga_infer_rule) and bool(ga_infer_rule.get("enabled", True))) or (
             bool(ga_rule) and bool(ga_rule.get("enabled", True))) or (
             bool(banner_rule) and bool(banner_rule.get("enabled", True))) or (
@@ -1463,6 +1511,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         reclassified = classify_transfer_cards(
             entries, transfer_rule_img, class_names, rgb_img, report,
             templates=transfer_templates) or reclassified
+        reclassified = classify_voice_texts(
+            entries, voice_text_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_group_announcements(entries, ga_rule, class_names, rgb_img, report) or reclassified
         ga_inferred = infer_group_announcements(
             entries, ga_infer_rule, class_names, rgb_img, report, img_path.name)
