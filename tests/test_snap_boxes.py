@@ -1293,6 +1293,93 @@ class BandDropTests(unittest.TestCase):
             self.assertTrue(any(l.startswith("1 ") for l in lines))
 
 
+class RuleFixAdditionalTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.images = root / "images"; self.labels = root / "labels"
+        self.images.mkdir(); self.labels.mkdir()
+
+    def _yline(self, cls, x1, y1, x2, y2, w=1126, h=2436):
+        return f"{cls} {(x1+x2)/2/w:.6f} {(y1+y2)/2/h:.6f} {(x2-x1)/w:.6f} {(y2-y1)/h:.6f}"
+
+    def _run(self, img, name, lines, rules, names, patches=None, apply=True):
+        img.save(self.images / f"{name}.png")
+        (self.labels / f"{name}.txt").write_text("\n".join(lines) + "\n")
+        base = {"resolution": [1126, 2436], "classes": {}, "bands": {}}
+        base.update(rules)
+        from contextlib import ExitStack
+        from unittest.mock import patch
+        with ExitStack() as stack:
+            for attr, val in (patches or {}).items():
+                stack.enter_context(patch.object(snap_boxes, attr, return_value=val))
+            rep = snap_boxes.process_labels(self.images, self.labels, base, names, apply=apply)
+        out = [l.split() for l in (self.labels / f"{name}.txt").read_text().splitlines()]
+        return rep, out
+
+    def test_namecard_sticker_becomes_card_share(self):
+        from PIL import ImageDraw
+        names = {7: "card_share", 16: "sticker"}
+        rules = {"classify_namecard": {
+            "enabled": True, "from": ["sticker", "card_share"],
+            "keywords": ["客服名片", "名片"], "min_white_frac": 0.5}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([188, 1626, 897, 1896], fill=(255, 255, 255))
+        d.rectangle([250, 1680, 400, 1780], fill=(30, 140, 220))
+        _, out = self._run(img, "nc", [self._yline(16, 188, 1626, 897, 1896)], rules, names,
+                           patches={"_ocr_crop_texts": ["八爪云在线客服", "客服名片"]})
+        self.assertEqual([int(p[0]) for p in out], [7])
+
+    def test_infer_group_invite_card_from_ocr_and_white_card(self):
+        from PIL import ImageDraw
+        names = {0: "bubble_text", 41: "group_invite_card"}
+        rules = {"infer_group_invite_card": {
+            "enabled": True, "keywords": ["邀请你加入群聊"], "white_threshold": 245,
+            "y_min": 264, "y_max": 2141, "x_min": 150, "x_max": 1000,
+            "min_width": 450, "min_height": 140, "row_white_min": 150}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([202, 1236, 904, 1578], fill=(255, 255, 255))
+        d.rectangle([230, 1280, 650, 1330], fill=(20, 20, 20))
+        rep, out = self._run(img, "inv", [self._yline(0, 200, 500, 900, 600)], rules, names,
+                             patches={"_ocr_full_items": [{"text": "邀请你加入群聊",
+                                                          "box": [234.0, 1278.0, 631.0, 1328.0]}]})
+        classes = [int(p[0]) for p in out]
+        self.assertIn(41, classes)
+        self.assertEqual(rep["boxes_inferred"], 1)
+        ps = [p for p in out if int(p[0]) == 41][0]
+        xc, yc, w, h = map(float, ps[1:])
+        self.assertAlmostEqual((xc - w / 2) * 1126, 202, delta=3)
+        self.assertAlmostEqual((xc + w / 2) * 1126, 904, delta=3)
+        self.assertAlmostEqual((yc - h / 2) * 2436, 1236, delta=3)
+        self.assertAlmostEqual((yc + h / 2) * 2436, 1578, delta=3)
+
+    def test_clipped_timestamp_from_bubble_image(self):
+        from PIL import ImageDraw
+        names = {14: "timestamp", 20: "bubble_image_self"}
+        rules = {"classify_clipped_timestamp": {
+            "enabled": True, "from": ["bubble_image", "bubble_image_self"],
+            "max_height": 100, "y1_max": 270, "min_width": 200, "max_width": 450,
+            "center_x": 563, "center_tolerance": 40, "max_colored_frac": 0.02,
+            "max_dark120_frac": 0.01, "min_dark210_frac": 0.01, "max_dark210_frac": 0.35}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        # 半截灰色时间文字
+        for x0 in (430, 510, 590, 660):
+            d.rectangle([x0, 272, x0 + 40, 292], fill=(165, 165, 165))
+        _, out = self._run(img, "clip", [self._yline(20, 412, 264, 724, 305)], rules, names)
+        self.assertEqual([int(p[0]) for p in out], [14])
+        # 模型原始框跨过内容上边界（y1 < 264）：裁到边界后只剩扁扁一截灰字 → timestamp
+        img2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d2 = ImageDraw.Draw(img2)
+        for x0 in (430, 510, 590, 660):
+            d2.rectangle([x0, 272, x0 + 40, 292], fill=(165, 165, 165))
+        _, out2 = self._run(img2, "clip2", [self._yline(20, 412, 149, 724, 305)], rules, names)
+        self.assertEqual([int(p[0]) for p in out2], [14])
+
+
 class RuleFixTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

@@ -65,6 +65,35 @@ class PrelabelTests(unittest.TestCase):
         self.assertLess(tb[2] - tb[0], 700)  # 只框标题文字，不是整条栏
         self.assertLess(tb[3] - tb[1], 100)
 
+    def test_unread_badge_extracted_and_excluded_from_title_bar(self):
+        from PIL import ImageDraw
+        img_path = self.root / "rounds" / "round-01" / "pending" / "images" / "a.png"
+        im = Image.new("RGB", (1126, 2436), (238, 238, 238))
+        d = ImageDraw.Draw(im)
+        d.ellipse([96, 162, 167, 233], fill=(214, 214, 214))  # 灰色未读数字圆圈
+        d.rectangle([125, 178, 142, 220], fill=(40, 40, 40))  # 数字
+        d.rectangle([300, 170, 600, 225], fill=(10, 10, 10))  # 标题文字
+        im.save(img_path)
+        (self.root / "dataset" / "wechat.yaml").write_text(
+            "names:\n  0: bubble_text\n  1: title_bar\n  15: unread_badge\n")
+        badge = prelabel.find_title_badge(img_path)
+        self.assertIsNotNone(badge)
+        self.assertLessEqual(badge[2], 175)
+        tbox = prelabel.find_title_box(img_path)
+        self.assertIsNotNone(tbox)
+        self.assertGreater(tbox[0], badge[2])  # 标题文字框不包含角标
+        m = prelabel.prelabel_round(
+            self.root, 1,
+            predictor=lambda p: [{"cls": 0, "conf": 0.9, "xyxy": [190, 100, 600, 231]}],
+            snap=False)
+        lines = (self.root / "rounds" / "round-01" / "pending" / "labels" / "a.txt").read_text().splitlines()
+        classes = sorted(int(l.split()[0]) for l in lines)
+        self.assertIn(15, classes)
+        self.assertIn(1, classes)
+        title_line = [l for l in lines if int(l.split()[0]) == 1][0].split()
+        xc, yc, w, h = map(float, title_line[1:])
+        self.assertGreater((xc - w / 2) * 1126, badge[2])
+
     def test_title_box_excludes_colored_icon(self):
         from PIL import ImageDraw
         img_path = self.root / "rounds" / "round-01" / "pending" / "images" / "a.png"

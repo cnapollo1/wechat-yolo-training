@@ -16,15 +16,52 @@ from . import config, dataset, manifest
 ROOT = config.ROOT
 
 
-def find_title_box(image_path: Path) -> tuple[int, int, int, int] | None:
-    """从截图像素中找标题文字 bbox（y 145–258，x 110–1000，避开箭头/更多图标/企业微信图标）。"""
+def find_title_badge(image_path: Path) -> tuple[int, int, int, int] | None:
+    """找标题栏左侧的灰色圆形未读消息数字角标（约 x 94..169, y 160..235）。"""
+    import numpy as np
+
+    with Image.open(image_path) as im:
+        a = np.asarray(im.convert("RGB")).astype(int)
+    if a.shape[0] < 255 or a.shape[1] < 210:
+        return None
+    x0, x1, y0, y1 = 70, 210, 150, 255
+    band = a[y0:y1, x0:x1]
+    luma = band.mean(axis=2)
+    sat = band.max(axis=2) - band.min(axis=2)
+    mask = (luma > 198) & (luma < 230) & (sat < 12)
+    if int(mask.sum()) < 1200:
+        return None
+    cols = np.where(mask.sum(axis=0) >= 8)[0]
+    rows = np.where(mask.sum(axis=1) >= 8)[0]
+    if len(cols) == 0 or len(rows) == 0:
+        return None
+    bx1, bx2 = x0 + int(cols.min()), x0 + int(cols.max()) + 1
+    by1, by2 = y0 + int(rows.min()), y0 + int(rows.max()) + 1
+    if not (40 <= bx2 - bx1 <= 120 and 40 <= by2 - by1 <= 120):
+        return None
+    sub = a[by1:by2, bx1:bx2]
+    dark = ((sub.mean(axis=2) < 120)
+            & ((sub.max(axis=2) - sub.min(axis=2)) < 30)).sum()
+    if int(dark) < 20:
+        return None
+    return (max(0, bx1 - 2), max(0, by1 - 2),
+            min(a.shape[1], bx2 + 2), min(a.shape[0], by2 + 2))
+
+
+def find_title_box(image_path: Path, badge=None) -> tuple[int, int, int, int] | None:
+    """从截图像素中找标题文字 bbox（y 145–258，x 110–1000，避开箭头/未读角标/更多图标/企业微信图标）。"""
     import numpy as np
 
     with Image.open(image_path) as im:
         a = np.asarray(im.convert("RGB")).astype(int)
     if a.shape[0] < 258 or a.shape[1] < 1000:
         return None
-    band = a[145:258, 110:1000]
+    if badge is None:
+        badge = find_title_badge(image_path)
+    x_start = 110
+    if badge is not None:
+        x_start = max(x_start, int(badge[2]) + 4)
+    band = a[145:258, x_start:1000]
     gray = band.mean(axis=2)
     sat = band.max(axis=2) - band.min(axis=2)
     neutral = (gray < 120) & (sat <= 40)  # 灰黑文字（排除蓝色企业微信图标等彩色像素）
@@ -39,8 +76,8 @@ def find_title_box(image_path: Path) -> tuple[int, int, int, int] | None:
     cols = np.where(mask.any(axis=0))[0]
     if len(rows) == 0 or len(cols) == 0:
         return None
-    return (110 + int(cols.min()), 145 + int(rows.min()),
-            110 + int(cols.max()), 145 + int(rows.max()))
+    return (x_start + int(cols.min()), 145 + int(rows.min()),
+            x_start + int(cols.max()), 145 + int(rows.max()))
 
 
 def _default_predictor(root: Path, cfg: dict, conf: float):
@@ -92,6 +129,7 @@ def prelabel_round(root: Path = ROOT, round_no: int | None = None,
 
     names = config.load_class_names(root / cfg["dataset_yaml"])
     title_id = next((cid for cid, nm in names.items() if nm == "title_bar"), None)
+    badge_id = next((cid for cid, nm in names.items() if nm == "unread_badge"), None)
 
     low_conf_boxes = 0
     for img in images:
@@ -108,8 +146,14 @@ def prelabel_round(root: Path = ROOT, round_no: int | None = None,
             lines.append(f"{int(d['cls'])} {xc:.6f} {yc:.6f} {w:.6f} {h:.6f}")
             if float(d.get("conf", 1.0)) < high_conf:
                 low_conf_boxes += 1
+        badge = find_title_badge(img)
+        if badge_id is not None and badge:
+            bx1, by1, bx2, by2 = badge
+            lines.append(
+                f"{badge_id} {(bx1 + bx2) / 2 / width:.6f} {(by1 + by2) / 2 / height:.6f} "
+                f"{(bx2 - bx1) / width:.6f} {(by2 - by1) / height:.6f}")
         if title_id is not None:
-            tbox = find_title_box(img)
+            tbox = find_title_box(img, badge=badge)
             if tbox:
                 tx1, ty1, tx2, ty2 = tbox
                 lines.append(

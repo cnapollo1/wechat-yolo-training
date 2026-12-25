@@ -174,6 +174,41 @@ classify_sticker_text:
   min_dark_frac: 0.005
   max_dark_frac: 0.15
 
+classify_namecard:
+  # 客服/个人名片卡片（白卡片 + “客服名片/名片”文字）→ 先复用 card_share，后续样本多再细分
+  enabled: true
+  from: [sticker, sticker_self, bubble_image, bubble_image_self, card_share, card_share_self]
+  keywords: [客服名片, 个人名片, 名片]
+  min_white_frac: 0.5
+
+infer_group_invite_card:
+  # 邀请入群卡片模型漏检：全图 OCR 到“邀请你加入群聊”后，按白色卡片区域裁框补 group_invite_card
+  enabled: true
+  keywords: [邀请你加入群聊]
+  white_threshold: 245
+  y_min: 264
+  y_max: 2141
+  x_min: 150
+  x_max: 1000
+  min_width: 450
+  min_height: 140
+  row_white_min: 150
+
+classify_clipped_timestamp:
+  # 顶部被标题栏裁切、只剩半截的时间戳被误判成 bubble_image(_self)：居中、极扁、灰字无彩色 → timestamp
+  enabled: true
+  from: [bubble_image, bubble_image_self]
+  max_height: 100
+  y1_max: 270
+  min_width: 200
+  max_width: 450
+  center_x: 563
+  center_tolerance: 40
+  max_colored_frac: 0.02
+  max_dark120_frac: 0.01
+  min_dark210_frac: 0.01
+  max_dark210_frac: 0.35
+
 validate_classes:
   # 模型直接误判的稀有类按视觉/OCR 证据回退成普通气泡
   call_record:
