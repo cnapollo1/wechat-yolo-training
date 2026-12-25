@@ -487,6 +487,126 @@ def infer_group_announcements(entries, rule, class_names, rgb_img, report, image
     return True
 
 
+def infer_image_bubbles(records, rule, class_names, rgb_img, W, H, boundary_rule, report, image_name="") -> list:
+    """头像旁漏检图片消息补标：头像同侧没有消息框但有带彩色的非背景块 → 补 bubble_image(_self)。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return []
+    try:
+        import numpy as np
+        import cv2
+    except ImportError:
+        return []
+    name_to_id = {v: k for k, v in class_names.items()}
+    ids = {n: name_to_id.get(n) for n in ("avatar_self", "avatar_other", "bubble_image", "bubble_image_self")}
+    if any(v is None for v in ids.values()):
+        return []
+    tol = int(rule.get("bg_tolerance", 12))
+    min_w = float(rule.get("min_width", 120))
+    min_h = float(rule.get("min_height", 60))
+    min_area = float(rule.get("min_area", 8000))
+    min_fill = float(rule.get("min_fill", 0.35))
+    min_colored = float(rule.get("min_colored_frac", 0.01))
+    side_pad = float(rule.get("side_pad", 8))
+    y_pad = float(rule.get("y_pad", 30))
+    min_y_overlap = float(rule.get("min_y_overlap", 20))
+    br = boundary_rule or {}
+    y_min_bound = float(br.get("y_min", 0)) if br.get("enabled", True) else 0.0
+    y_max_bound = float(br.get("y_max", H)) if (br.get("enabled", True) and br.get("y_max") is not None) else float(H)
+    arr = np.asarray(rgb_img).astype(int)
+    # 背景色：取左侧空白条带（内容区）的中位数，避免壁纸/标题栏干扰
+    sample = arr[int(y_min_bound):int(y_max_bound), 0:min(16, W)]
+    if sample.size == 0:
+        sample = arr.reshape(-1, 3)
+    bg = np.median(sample.reshape(-1, 3), axis=0)
+    skip_names = {"title_bar", "name_label", "timestamp", "group_announcement",
+                  "wecom_icon", "avatar_self", "avatar_other"}
+    new_records = []
+    for av_name, target_name, is_self in (("avatar_self", "bubble_image_self", True),
+                                          ("avatar_other", "bubble_image", False)):
+        for rec in [r for r in records if isinstance(r, dict) and r.get("name") == av_name]:
+            ax1, ay1, ax2, ay2 = rec["box"]
+            side_records = [
+                r for r in records if isinstance(r, dict)
+                and r.get("name") not in skip_names
+                and min(ay2, r["box"][3]) - max(ay1, r["box"][1]) >= min_y_overlap
+                and (((r["box"][0] + r["box"][2]) / 2.0 < (ax1 + ax2) / 2.0) if is_self
+                     else ((r["box"][0] + r["box"][2]) / 2.0 > (ax1 + ax2) / 2.0))
+            ]
+            if side_records:
+                continue
+            if is_self:
+                rx0 = 0.0
+                rx1 = ax1 - side_pad
+            else:
+                rx0 = ax2 + side_pad
+                rx1 = float(W)
+            # 纵向范围：头顶留 y_pad，向下延伸到最近的已有框（图片气泡可比头像高得多），上限 600px
+            down_limit = min(float(y_max_bound), ay2 + 600.0)
+            for other in records:
+                if not isinstance(other, dict) or other is rec:
+                    continue
+                if other.get("name") in skip_names:
+                    continue
+                oy1 = other["box"][1]
+                if oy1 >= ay2 - 2.0:
+                    down_limit = min(down_limit, oy1 - 4.0)
+            ry0 = max(y_min_bound, ay1 - y_pad)
+            ry1 = max(ay2, min(y_max_bound, down_limit))
+            x0, x1 = max(0, int(round(rx0))), min(W, int(round(rx1)))
+            y0, y1 = max(0, int(round(ry0))), min(H, int(round(ry1)))
+            if x1 - x0 < min_w or y1 - y0 < min_h:
+                continue
+            reg = arr[y0:y1, x0:x1]
+            diff = np.abs(reg - bg.reshape(1, 1, 3)).max(axis=2)
+            mask = (diff > tol).astype(np.uint8)
+            if int(mask.sum()) < min_area:
+                continue
+            # 轻微膨胀后取最大连通域，过滤零散噪点
+            kernel = np.ones((5, 5), np.uint8)
+            dilated = cv2.dilate(mask, kernel, iterations=1)
+            n, labels, stats, _ = cv2.connectedComponentsWithStats(dilated, 8)
+            if n <= 1:
+                continue
+            best = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+            bx, by, bw, bh = (int(stats[best, i]) for i in (cv2.CC_STAT_LEFT, cv2.CC_STAT_TOP,
+                                                            cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT))
+            bx0, by0 = max(0, bx), max(0, by)
+            bx1, by1 = min(x1 - x0, bx + bw), min(y1 - y0, by + bh)
+            # 用原始 mask 收紧 bbox，去除膨胀带来的 1~2px 外扩
+            sample_mask = mask[by0:by1, bx0:bx1]
+            mxs = np.where(sample_mask.any(axis=0))[0]
+            mys = np.where(sample_mask.any(axis=1))[0]
+            if len(mxs) == 0 or len(mys) == 0:
+                continue
+            bx0, bx1 = bx0 + int(mxs.min()), bx0 + int(mxs.max()) + 1
+            by0, by1 = by0 + int(mys.min()), by0 + int(mys.max()) + 1
+            if bx1 - bx0 < min_w or by1 - by0 < min_h:
+                continue
+            sub_mask = mask[by0:by1, bx0:bx1]
+            if float(sub_mask.mean()) < min_fill:
+                continue
+            sub = reg[by0:by1, bx0:bx1]
+            chroma = sub.max(axis=2) - sub.min(axis=2)
+            if float((chroma > 40).mean()) < min_colored:
+                continue
+            fx1, fy1 = float(x0 + bx0), float(y0 + by0)
+            fx2, fy2 = float(x0 + bx1), float(y0 + by1)
+            if (fx2 - fx1) * (fy2 - fy1) < min_area:
+                continue
+            nxc = (fx1 + fx2) / 2 / W
+            nyc = (fy1 + fy2) / 2 / H
+            nw = (fx2 - fx1) / W
+            nh = (fy2 - fy1) / H
+            new_records.append({
+                "cls_id": ids[target_name], "name": target_name,
+                "box": [fx1, fy1, fx2, fy2],
+                "out_line": f"{ids[target_name]} {nxc:.6f} {nyc:.6f} {nw:.6f} {nh:.6f}",
+                "inferred_image": True,
+            })
+            report["boxes_inferred"] = report.get("boxes_inferred", 0) + 1
+    return new_records
+
+
 def classify_notification_banners(entries, rule, class_names, rgb_img, report) -> bool:
     """右上角白色胶囊 + 绿色文字/双箭头 → notification_banner。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -1475,7 +1595,9 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         voice_text_rule = rules.get("classify_voice_text") or {}
         sticker_rule = rules.get("classify_sticker_bubble") or {}
         banner_rule = rules.get("classify_notification_banner") or {}
-        extra_rgb = (bool(voice_text_rule) and bool(voice_text_rule.get("enabled", True))) or (
+        img_infer_rule = rules.get("infer_image_bubble") or {}
+        extra_rgb = (bool(img_infer_rule) and bool(img_infer_rule.get("enabled", True))) or (
+            bool(voice_text_rule) and bool(voice_text_rule.get("enabled", True))) or (
             bool(transfer_rule_img) and bool(transfer_rule_img.get("enabled", True))) or (
             bool(ga_infer_rule) and bool(ga_infer_rule.get("enabled", True))) or (
             bool(ga_rule) and bool(ga_rule.get("enabled", True))) or (
@@ -1647,6 +1769,13 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             })
             changed = True
         box_records = [r for r in records if isinstance(r, dict)]
+        img_inferred_records = infer_image_bubbles(
+            box_records, img_infer_rule, class_names, rgb_img, W, H,
+            eff_boundary_rule, report, img_path.name)
+        if img_inferred_records:
+            box_records.extend(img_inferred_records)
+            records.extend(img_inferred_records)
+            changed = True
         if resolve_overlaps(box_records, rules.get("overlap_resolve"), img_path.name, report):
             changed = True
         review_card_share_icons(box_records, card_rule, gray_img, img_path.name, report,

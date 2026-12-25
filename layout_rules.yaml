@@ -148,6 +148,19 @@ classify_group_announcement:
   yellow_min_px: 300
   min_white_frac: 0.6
 
+infer_image_bubble:
+  # 模型漏检整张图片消息时：头像旁没有任何消息框、但存在带彩色的图像块 → 补 bubble_image / bubble_image_self
+  enabled: true
+  bg_tolerance: 12
+  min_width: 120
+  min_height: 60
+  min_area: 8000
+  min_fill: 0.35
+  min_colored_frac: 0.01
+  side_pad: 8
+  y_pad: 30
+  min_y_overlap: 20
+
 infer_wecom_icon:
   # 标题栏右侧蓝色“企业微信”图标（52×42，y≈177..219）；模板匹配补标，供规则排除标题栏图标
   enabled: true

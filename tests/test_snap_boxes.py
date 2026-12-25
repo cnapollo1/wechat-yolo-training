@@ -1102,6 +1102,48 @@ class ProcessLabelsTests(unittest.TestCase):
             classes = sorted(int(l.split()[0]) for l in (labels / "vt.txt").read_text().splitlines())
             self.assertEqual(classes, [0, 3])
 
+    def test_infer_missing_image_bubble_next_to_avatar(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {17: "avatar_self", 12: "avatar_other", 2: "bubble_image",
+                     20: "bubble_image_self", 14: "timestamp"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "infer_image_bubble": {
+                         "enabled": True, "bg_tolerance": 12,
+                         "min_width": 120, "min_height": 60, "min_area": 8000,
+                         "min_fill": 0.35, "min_colored_frac": 0.01,
+                         "side_pad": 8, "y_pad": 30, "min_y_overlap": 20}}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d = ImageDraw.Draw(im)
+            d.rectangle([958, 923, 1087, 1052], fill=(150, 170, 190))  # avatar_self
+            d.rectangle([363, 923, 923, 1131], fill=(255, 255, 255))  # 白底截图
+            d.rectangle([363, 923, 923, 980], fill=(20, 60, 160))     # 蓝色表头 → 有彩色
+            im.save(images / "ib.png")
+            (labels / "ib.txt").write_text(
+                yline(17, 958, 923, 1087, 1052) + "\n" + yline(14, 390, 1200, 730, 1260) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_inferred"], 1)
+            lines = [l.split() for l in (labels / "ib.txt").read_text().splitlines()]
+            img_line = [p for p in lines if int(p[0]) == 20]
+            self.assertEqual(len(img_line), 1)
+            xc, yc, w, h = map(float, img_line[0][1:])
+            self.assertAlmostEqual((xc - w / 2) * 1126, 363, delta=4)
+            self.assertAlmostEqual((yc - h / 2) * 2436, 923, delta=4)
+            # 纯白文字块（无彩色）不应被补成图片
+            im2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d2 = ImageDraw.Draw(im2)
+            d2.rectangle([958, 923, 1087, 1052], fill=(150, 170, 190))
+            d2.rectangle([190, 923, 930, 1100], fill=(255, 255, 255))
+            im2.save(images / "tb.png")
+            (labels / "tb.txt").write_text(yline(17, 958, 923, 1087, 1052) + "\n")
+            rep2 = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep2["boxes_inferred"], 0)
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)
