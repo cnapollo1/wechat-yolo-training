@@ -698,6 +698,50 @@ class ProcessLabelsTests(unittest.TestCase):
             self.assertEqual(rep["boxes_reclassified"], 1)
             self.assertEqual(int((labels / "nb.txt").read_text().split()[0]), 18)
 
+    def test_sticker_rejects_green_text_bubble_and_text(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {1: "bubble_text_self", 0: "bubble_text", 29: "sticker_self", 16: "sticker"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "classify_sticker_bubble": {
+                         "enabled": True, "from": ["bubble_text", "bubble_text_self"],
+                         "max_dark_frac": 0.05, "min_colored_frac": 0.05,
+                         "max_green_bg_frac": 0.25, "to": "sticker"}}
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d = ImageDraw.Draw(im)
+            # 绿色自气泡 "好"：彩色占比高但是绿色气泡背景 → 不应成 sticker_self
+            d.rounded_rectangle([787, 600, 930, 730], radius=12, fill=(149, 236, 105))
+            # 白气泡黑字 "好"：彩色占比 0 → 不应成 sticker
+            d.rounded_rectangle([190, 900, 331, 1031], radius=12, fill=(255, 255, 255))
+            d.rectangle([230, 930, 290, 1000], fill=(30, 30, 30))
+            im.save(images / "t.png")
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            (labels / "t.txt").write_text(
+                yline(1, 787, 600, 930, 730) + "\n" + yline(0, 190, 900, 331, 1031) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_reclassified"], 0)
+
+    def test_input_boundary_keeps_and_clips_crossing(self):
+        rules = {"resolution": [1126, 2436], "classes": {},
+                 "content_boundary": {"enabled": True, "y_min": 264, "y_max": 2141,
+                                      "exclude": ["title_bar"]},
+                 "bands": {"input": {"y_min": 2141, "fully_below": True}}}
+        names = {0: "bubble_text"}
+        def yline(cls, x1, y1, x2, y2):
+            return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+        self._write("ib", 1126, 2436, [
+            yline(0, 190, 1862, 980, 2160),  # 跨输入栏 → 保留并裁到 2141
+        ])
+        rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        self.assertEqual(rep["boxes_dropped"], 0)
+        parts = (self.labels / "ib.txt").read_text().split()
+        yc, h = float(parts[2]), float(parts[4])
+        self.assertAlmostEqual((yc + h / 2) * 2436, 2141.0, delta=1.0)
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)

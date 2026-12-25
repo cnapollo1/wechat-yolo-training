@@ -385,6 +385,9 @@ def classify_group_announcements(entries, rule, class_names, rgb_img, report) ->
     yellow = int(((r > 200) & (g > 120) & (b < 80)).sum())
     if yellow < int(rule.get("yellow_min_px", 300)):
         return False
+    white_frac = float((reg.min(axis=2) > 240).mean())
+    if white_frac < float(rule.get("min_white_frac", 0.6)):
+        return False
     name_to_id = {v: k for k, v in class_names.items()}
     target_id = name_to_id.get("group_announcement")
     if target_id is None:
@@ -504,7 +507,14 @@ def classify_sticker_bubbles(entries, rule, class_names, rgb_img, report) -> boo
         dark = (sub.mean(axis=2) < 100)
         if float(dark.mean()) > max_dark:
             continue
-        # sticker 有深色描边/阴影时仍算 sticker；只按 darkfrac 与 max_px 判定
+        r_ch, g_ch, b_ch = sub[:, :, 0], sub[:, :, 1], sub[:, :, 2]
+        sat = sub.max(axis=2) - sub.min(axis=2)
+        colored_frac = float((sat > 40).mean())
+        green_bg_frac = float(((g_ch > 190) & (g_ch - r_ch > 40) & (g_ch - b_ch > 60)).mean())
+        if colored_frac < float(rule.get("min_colored_frac", 0.05)):
+            continue
+        if green_bg_frac > float(rule.get("max_green_bg_frac", 0.25)):
+            continue
         target = "sticker_self" if str(entry.get("name")).endswith("_self") else "sticker"
         new_id = name_to_id.get(target)
         if new_id is None:
@@ -715,19 +725,23 @@ def classify_cards(entries, rule, class_names, rgb_img, report, templates) -> bo
 
 
 def _clip_to_content_boundary(name, box, rule):
-    """把越过标题栏/对话区分隔线的框上边裁到分隔线；title_bar 除外。"""
+    """把越过标题栏分隔线/输入栏上边界的框裁到边界；title_bar 除外。"""
     if not rule or not rule.get("enabled", True):
         return box, False
     if name in set(rule.get("exclude") or []):
         return box, False
-    y_min = float(rule.get("y_min", 264))
+    y_min = rule.get("y_min")
+    y_max = rule.get("y_max")
     x1, y1, x2, y2 = box
-    if y1 < y_min < y2:
-        return [x1, y_min, x2, y2], True
-    return box, False
+    changed = False
+    if y_min is not None and y1 < float(y_min) < y2:
+        y1 = float(y_min); changed = True
+    if y_max is not None and y1 < float(y_max) < y2:
+        y2 = float(y_max); changed = True
+    return ([x1, y1, x2, y2], True) if changed else (box, False)
 
 
-def apply_spam_filter(entries, rule, image_name, report) -> bool:
+def apply_spam_filter(entries, rule, image_name, report, rgb_img=None) -> bool:
     """丢弃跨过标题栏的整屏幻觉框 & 包含时间戳/引用框的合成 bubble_text。"""
     if not rule:
         return False
@@ -736,11 +750,28 @@ def apply_spam_filter(entries, rule, image_name, report) -> bool:
     if ct and ct.get("enabled", True):
         y_top = float(ct.get("y_top", 132)); y_bottom = float(ct.get("y_bottom", 264))
         min_x1 = float(ct.get("min_x1", 180)); max_w = float(ct.get("max_width", 850))
+        max_white = float(ct.get("max_white_frac", 0.25))
+        try:
+            import numpy as np
+            arr = np.asarray(rgb_img).astype(int) if rgb_img is not None else None
+        except Exception:
+            arr = None
         for entry in entries:
             if entry.get("malformed") or entry.get("merged"):
                 continue
             x1, y1, x2, y2 = entry["box"]
-            if y1 < y_top and y2 > y_bottom and (x1 < min_x1 or (x2 - x1) > max_w):
+            if not (y1 < y_top and y2 > y_bottom and (x1 < min_x1 or (x2 - x1) > max_w)):
+                continue
+            white_frac = 0.0
+            if arr is not None:
+                ix1 = max(0, int(round(x1))); iy1 = max(0, int(round(y1)))
+                ix2 = min(arr.shape[1], int(round(x2))); iy2 = min(arr.shape[0], int(round(y2)))
+                if ix2 > ix1 and iy2 > iy1:
+                    sub = arr[iy1:iy2, ix1:ix2]
+                    white_frac = float((sub.min(axis=2) > 245).mean())
+            if white_frac > max_white:
+                continue
+            if True:
                 entry["merged"] = True
                 report["boxes_spam_dropped"] += 1
                 dropped = True
@@ -1107,7 +1138,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         card_enabled = bool(card_rule) and bool(card_rule.get("enabled", True))
         need_pixels = any(rule.get("fit_text_right") for rule in row_rules) or (
             bool(infer_rule) and bool(infer_rule.get("enabled", True))) or card_enabled
-        need_rgb = (bool(classify_rule) and bool(classify_rule.get("enabled", True))) or card_cls_enabled or sys_enabled or extra_rgb
+        spam_filter_cfg = rules.get("spam_filter") or {}
+        need_rgb = (bool(classify_rule) and bool(classify_rule.get("enabled", True))) or card_cls_enabled or sys_enabled or extra_rgb or bool(spam_filter_cfg)
         with Image.open(img_path) as im:
             W, H = im.size
             gray_img = im.convert("L") if need_pixels else None
@@ -1119,7 +1151,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         lines = label_path.read_text(encoding="utf-8").splitlines()
         entries = _parse_entries(lines, class_names, W, H, report)
         spam_rule = rules.get("spam_filter") or {}
-        spammed = apply_spam_filter(entries, spam_rule, img_path.name, report) if spam_rule else False
+        spammed = apply_spam_filter(entries, spam_rule, img_path.name, report, rgb_img=rgb_img) if spam_rule else False
         reclassified = classify_by_color(entries, classify_rule, class_names, rgb_img, report)
         reclassified = classify_cards(entries, card_cls_rule, class_names, rgb_img, report,
                                       card_templates) or reclassified
@@ -1193,7 +1225,11 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             report["boxes_ruled"] += 1
             boundary_y = (float(boundary_rule.get("y_min", 264))
                           if boundary_rule and boundary_rule.get("enabled", True) else None)
-            newbox, err = apply_rule(rule, (x1, y1, x2, y2), W, H, boundary_y=boundary_y)
+            boundary_bottom_y = (float(boundary_rule.get("y_max", 2141))
+                                 if boundary_rule and boundary_rule.get("enabled", True)
+                                 and boundary_rule.get("y_max") is not None else None)
+            newbox, err = apply_rule(rule, (x1, y1, x2, y2), W, H,
+                                     boundary_y=boundary_y, boundary_bottom_y=boundary_bottom_y)
             if err:
                 report["boxes_error"] += 1
                 report["items"].append({
@@ -1252,10 +1288,11 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
     return report
 
 
-def apply_rule(rule, box, img_w, img_h, boundary_y=None):
+def apply_rule(rule, box, img_w, img_h, boundary_y=None, boundary_bottom_y=None):
     """按规则吸附像素框 (x1,y1,x2,y2)；返回 (新框, None) 或 (None, 错误)。"""
     x1, y1, x2, y2 = box
     at_top_boundary = boundary_y is not None and y1 <= boundary_y + 1.0
+    at_bottom_boundary = boundary_bottom_y is not None and y2 >= boundary_bottom_y - 1.0
     if "box" in rule:
         x1, y1, x2, y2 = (float(v) for v in rule["box"])
     else:
@@ -1271,11 +1308,11 @@ def apply_rule(rule, box, img_w, img_h, boundary_y=None):
                 x1 = x2 - w
             else:
                 x2 = x1 + w
-        if "height" in rule and not at_top_boundary:
+        if "height" in rule and not at_top_boundary and not at_bottom_boundary:
             cy = (y1 + y2) / 2.0
             y1 = cy - float(rule["height"]) / 2.0
             y2 = cy + float(rule["height"]) / 2.0
-        if "height_ladder" in rule and not at_top_boundary:
+        if "height_ladder" in rule and not at_top_boundary and not at_bottom_boundary:
             cur = y2 - y1
             target = min(rule["height_ladder"], key=lambda v: abs(v - cur))
             max_delta = rule.get("max_height_delta")
@@ -1318,8 +1355,13 @@ def check_band(box, bands):
         elif box[1] < y_max:
             return "top"
     inp = bands.get("input") or {}
-    if "y_min" in inp and box[3] > float(inp["y_min"]):
-        return "input"
+    if "y_min" in inp:
+        y_min = float(inp["y_min"])
+        if inp.get("fully_below"):
+            if box[1] >= y_min:
+                return "input"
+        elif box[3] > y_min:
+            return "input"
     return None
 
 

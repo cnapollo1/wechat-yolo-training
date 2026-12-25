@@ -33,9 +33,10 @@ row_merge:
     fit_text_right: true   # 合并后按该行文字像素右边界扩展 x2（长昵称）
 
 content_boundary:
-  # 聊天内容框不得超过标题栏与对话区的分隔线（实测 hairline 在 y≈263–264，内容从 y=264 开始）
+  # 聊天内容框不得越过上方标题栏分隔线(y≈264)和下方输入栏上边界(y≈2141)
   enabled: true
   y_min: 264
+  y_max: 2141
   exclude: [title_bar]
 
 spam_filter:
@@ -46,6 +47,7 @@ spam_filter:
     y_bottom: 264
     min_x1: 180
     max_width: 850
+    max_white_frac: 0.25
   # 包含时间戳/引用框的合成幻觉 bubble_text 丢弃（如 0009/0012 的大框）
   composite_bubble:
     enabled: true
@@ -122,6 +124,7 @@ classify_group_announcement:
   from: [bubble_text, bubble_text_self]
   min_overlap: 0.5
   yellow_min_px: 300
+  min_white_frac: 0.6
 
 classify_notification_banner:
   # 右上角悬浮白色胶囊（绿色双箭头/文字，如“群公告”“25条新消息”）
@@ -142,10 +145,12 @@ classify_notification_banner:
   to: notification_banner
 
 classify_sticker_bubble:
-  # bubble_text 框内几乎没有深色文字（表情包/动图）→ 改判 sticker / sticker_self
+  # bubble_text 框内彩色像素多、深色极少、非绿色文本气泡背景（表情包/动图）→ 改判 sticker / sticker_self
   enabled: true
   from: [bubble_text, bubble_text_self]
   max_dark_frac: 0.05
+  min_colored_frac: 0.05
+  max_green_bg_frac: 0.25
   to: sticker
 
 classify_screenshot_bubble:
@@ -213,7 +218,7 @@ bands:
   status: {y_max: 132, fully_above: true}
   # 标题栏底部分隔线在 y≈264；只有框完全落在分隔线以上（y2 <= y_max）才丢弃
   top:   {y_max: 264, fully_above: true}
-  input: {y_min: 2165}
+  input: {y_min: 2141, fully_below: true}
 
 flag_threshold_px: 12
 
