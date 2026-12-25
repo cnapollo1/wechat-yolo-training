@@ -467,6 +467,37 @@ class ProcessLabelsTests(unittest.TestCase):
         self.assertEqual(classes, [11])
         self.assertFalse(any(int(p[0]) == 5 for p in out))
 
+    def test_infer_system_notification_skips_or_uses_timestamp(self):
+        from PIL import ImageDraw
+        from unittest.mock import patch
+        rules = {"resolution": [1126, 2436], "classes": {},
+                 "infer_system_notification": {
+                     "enabled": True, "center_x": 563, "center_tolerance": 12,
+                     "y_min": 290, "y_max": 2165, "x_min": 60, "x_max": 1066,
+                     "luma_min": 120, "luma_max": 215, "sat_max": 60,
+                     "min_line_height": 25, "max_line_height": 75, "min_line_px": 150,
+                     "max_dark_frac": 0.03, "bg_min": 226, "bg_max": 246,
+                     "group_gap": 50, "pad_x": 8, "pad_y": 6}}
+        names = {11: "system_notification", 14: "timestamp"}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([330, 1000, 796, 1040], fill=(170, 170, 170))  # 居中灰字日期
+        img.save(self.images / "ts.png")
+        (self.labels / "ts.txt").write_text("14 0.5 0.413 0.42 0.02\n")
+        with patch.object(snap_boxes, "_ocr_crop_texts", return_value=["2025年4月17日 11:28"]):
+            rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        out = [l.split()[0] for l in (self.labels / "ts.txt").read_text().splitlines()]
+        self.assertEqual(out, ["14"])  # 不改成 system_notification，也不新增重复 timestamp
+        # 模型漏检时间戳时补 timestamp 而不是 system_notification
+        img2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img2).rectangle([330, 1000, 796, 1040], fill=(170, 170, 170))
+        img2.save(self.images / "ts2.png")
+        (self.labels / "ts2.txt").write_text("")
+        with patch.object(snap_boxes, "_ocr_crop_texts", return_value=["15:21"]):
+            rep2 = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        out2 = [l.split()[0] for l in (self.labels / "ts2.txt").read_text().splitlines()]
+        self.assertEqual(out2, ["14"])
+
     def test_group_announcement_and_video_classification(self):
         from PIL import ImageDraw
         with tempfile.TemporaryDirectory() as tmp:

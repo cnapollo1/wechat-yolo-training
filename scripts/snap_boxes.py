@@ -307,9 +307,29 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
     existing_ts = [e for e in entries if not e.get("malformed") and not e.get("merged")
                    and e.get("name") == "timestamp"]
     added_blocks = []
+    import re as _re
+    ts_pattern = _re.compile(
+        r"(?:\d{1,4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日|"
+        r"\d{1,2}\s*[:：]\s*\d{2}|昨天|星期[一二三四五六日天]|上午|下午|晚上")
+    ts_id = next((cid for cid, nm in class_names.items() if nm == "timestamp"), None)
+    ts_added = False
     for block in blocks:
         x1 = min(l[2] for l in block); x2 = max(l[3] for l in block)
         y1 = block[0][0]; y2 = block[-1][1]
+        # 居中灰字若是日期/时间，不能补成系统通知：已有 timestamp 保留，没有则补 timestamp
+        probe = [max(0.0, x1 - 8), max(0.0, y1 - 6),
+                 min(float(W), x2 + 8), min(float(H), y2 + 6)]
+        texts = _ocr_crop_texts(rgb_img, probe)
+        joined = "".join(texts) if texts else ""
+        if joined and ts_pattern.search(joined):
+            if any(_box_overlap_area((x1, y1, x2, y2), t["box"]) > 0 for t in existing_ts):
+                continue
+            if ts_id is not None:
+                entries.append({"cls_id": ts_id, "name": "timestamp", "box": probe,
+                                "raw": "", "inferred": True})
+                report["boxes_inferred"] += 1
+                ts_added = True
+            continue
         if len(block) == 1:
             # 单行且与已被判定为“居中时间戳”的框重叠 → 跳过；偏心的误标 timestamp 不阻止系统提示
             if any(_box_overlap_area((x1, y1, x2, y2), t["box"]) > 0
@@ -366,7 +386,7 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
                 "flag": False, "error": None, "band": None,
                 "dropped": True, "reason": "replaced_by_system_notification",
             })
-    return bool(added_blocks)
+    return bool(added_blocks) or ts_added
 
 
 def _reclassify_entry(entry, target, name_to_id, report) -> bool:
