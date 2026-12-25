@@ -12,6 +12,7 @@ from iterate_lib import chattype, config, dataset
 
 ROOT = config.ROOT
 DEFAULT_INDEX_PATH = "pool/index.json"
+TAG_VERSION = 4
 DEFAULT_OCR_TAGS = {
     "红包": "redpacket",
     "转账": "transfer",
@@ -155,7 +156,7 @@ def tag_image(image_path: Path, class_names: dict[int, str], predictor, ocr=None
         box = _box_of(d)
         if box is None:
             continue
-        entries.append({"cls": cls_id, "box": box})
+        entries.append({"cls": cls_id, "box": box, "conf": score})
         name = class_names.get(cls_id)
         if name:
             scenes.add(name)
@@ -278,7 +279,8 @@ def tag_pool(root: Path = ROOT, cfg: dict | None = None, predictor=None, ocr=Non
         if (not force and old
                 and old.get("mtime_ns") == stat.st_mtime_ns
                 and old.get("size") == stat.st_size
-                and old.get("model") == model_str):
+                and old.get("model") == model_str
+                and old.get("tag_version") == TAG_VERSION):
             skipped += 1
             continue
         tags = tag_image(img, names, predictor, ocr=ocr, conf=conf)
@@ -286,6 +288,7 @@ def tag_pool(root: Path = ROOT, cfg: dict | None = None, predictor=None, ocr=Non
             "mtime_ns": stat.st_mtime_ns,
             "size": stat.st_size,
             "model": model_str,
+            "tag_version": TAG_VERSION,
             "tagged_at": now,
             "tags": tags,
             "collector": _reads_sidecar(img),
