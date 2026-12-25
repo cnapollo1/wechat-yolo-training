@@ -899,6 +899,37 @@ class ProcessLabelsTests(unittest.TestCase):
         self.assertAlmostEqual(boxes[0][1] - boxes[0][0], 265, delta=1)
         self.assertAlmostEqual(boxes[1][1] - boxes[1][0], 331, delta=1)
 
+    def test_classify_transfer_card_by_check_icon(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {8: "redpacket", 9: "transfer"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "classify_transfer": {
+                         "enabled": True, "from": ["redpacket", "redpacket_self"],
+                         "white_threshold": 220,
+                         "check_templates": [str(ROOT / "layout_assets" / "transfer_check_icon.png")],
+                         "check_min_ncc": 0.7,
+                         "label_templates": [str(ROOT / "layout_assets" / "transfer_label_text.png")],
+                         "label_min_ncc": 0.7}}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d = ImageDraw.Draw(im)
+            d.rectangle([196, 400, 899, 730], fill=(253, 206, 157))
+            check = Image.open(ROOT / "layout_assets" / "transfer_check_icon.png").convert("RGB")
+            im.paste(check, (233, 432))
+            d.rectangle([196, 900, 899, 1230], fill=(253, 206, 157))  # 无对勾/转账字样 → 保持 redpacket
+            im.save(images / "tr.png")
+            (labels / "tr.txt").write_text(
+                yline(8, 196, 400, 899, 730) + "\n" + yline(8, 196, 900, 899, 1230) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_reclassified"], 1)
+            out = sorted(int(l.split()[0]) for l in (labels / "tr.txt").read_text().splitlines())
+            self.assertEqual(out, [8, 9])
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)

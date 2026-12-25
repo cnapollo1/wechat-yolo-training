@@ -554,6 +554,67 @@ def classify_notification_banners(entries, rule, class_names, rgb_img, report) -
     return changed
 
 
+def classify_transfer_cards(entries, rule, class_names, rgb_img, report, templates=None) -> bool:
+    """橙色卡片细分：有白色对勾圆环/“转账”字样 → transfer(_self)，否则保持 redpacket(_self)。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None or not templates:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    from_names = set(rule.get("from") or [])
+    if not from_names:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    W, H = arr.shape[1], arr.shape[0]
+    name_to_id = {v: k for k, v in class_names.items()}
+    white_th = int(rule.get("white_threshold", 220))
+    check_tpls = templates.get("check") or []
+    label_tpls = templates.get("label") or []
+    check_min = float(rule.get("check_min_ncc", 0.7))
+    label_min = float(rule.get("label_min_ncc", 0.7))
+    reg_w = int(rule.get("label_region_width", 220))
+    reg_h = int(rule.get("label_region_height", 120))
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged") or entry.get("reclassified"):
+            continue
+        name = entry.get("name")
+        if name not in from_names:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        ix1 = max(0, int(round(x1))); iy1 = max(0, int(round(y1)))
+        ix2 = min(W, int(round(x2))); iy2 = min(H, int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        reg = (arr[iy1:iy2, ix1:ix2].min(axis=2) > white_th).astype(np.float32)
+        matched = False
+        for tpl in check_tpls:
+            score = _template_max(reg, tpl)
+            if score is not None and score >= check_min:
+                matched = True
+                break
+        if not matched and label_tpls:
+            bl = reg[max(0, reg.shape[0] - reg_h):, :min(reg.shape[1], reg_w)]
+            for tpl in label_tpls:
+                score = _template_max(bl, tpl)
+                if score is not None and score >= label_min:
+                    matched = True
+                    break
+        if not matched:
+            continue
+        target = "transfer_self" if str(name).endswith("_self") else "transfer"
+        new_id = name_to_id.get(target)
+        if new_id is None:
+            continue
+        entry["cls_id"] = new_id
+        entry["name"] = target
+        entry["reclassified"] = True
+        report["boxes_reclassified"] += 1
+        changed = True
+    return changed
+
+
 def classify_sticker_bubbles(entries, rule, class_names, rgb_img, report) -> bool:
     """bubble_text 框内几乎无深色文字（表情包/动图）→ 改判 sticker / sticker_self。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -1210,6 +1271,28 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                 video_template = (np.asarray(vim.convert("L")) > 127).astype(np.float32)
         except Exception:
             video_template = None
+    transfer_rule = rules.get("classify_transfer") or {}
+    transfer_templates: dict = {}
+    if transfer_rule and transfer_rule.get("enabled", True):
+        try:
+            import numpy as np
+            for key, cfg_key in (("check", "check_templates"), ("label", "label_templates")):
+                arrs = []
+                for rel in transfer_rule.get(cfg_key) or []:
+                    tp = Path(rel)
+                    if not tp.is_absolute():
+                        tp = Path(__file__).resolve().parents[1] / tp
+                    try:
+                        with Image.open(tp) as tim:
+                            tarr = np.asarray(tim.convert("RGB")).astype(int)
+                        arrs.append((tarr.min(axis=2) > int(transfer_rule.get("white_threshold", 220)))
+                                    .astype(np.float32))
+                    except Exception:
+                        continue
+                if arrs:
+                    transfer_templates[key] = arrs
+        except Exception:
+            transfer_templates = {}
     wecom_rule = rules.get("infer_wecom_icon") or {}
     wecom_template = None
     if wecom_rule and wecom_rule.get("enabled", True) and wecom_rule.get("template"):
@@ -1247,16 +1330,18 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         card_cls_rule = rules.get("classify_card") or {}
         card_cls_enabled = bool(card_cls_rule) and bool(card_cls_rule.get("enabled", True))
         boundary_rule = rules.get("content_boundary") or {}
-        wecom_rule = rules.get("infer_wecom_icon") or {}
+        transfer_rule_img = rules.get("classify_transfer") or {}
         sys_rule = rules.get("infer_system_notification") or {}
         sys_enabled = bool(sys_rule) and bool(sys_rule.get("enabled", True))
+        transfer_rule_img = rules.get("classify_transfer") or {}
         ga_rule = rules.get("classify_group_announcement") or {}
         ga_infer_rule = rules.get("infer_group_announcement") or {}
         video_rule_img = rules.get("classify_video") or {}
         shot_rule = rules.get("classify_screenshot_bubble") or {}
         sticker_rule = rules.get("classify_sticker_bubble") or {}
         banner_rule = rules.get("classify_notification_banner") or {}
-        extra_rgb = (bool(ga_infer_rule) and bool(ga_infer_rule.get("enabled", True))) or (
+        extra_rgb = (bool(transfer_rule_img) and bool(transfer_rule_img.get("enabled", True))) or (
+            bool(ga_infer_rule) and bool(ga_infer_rule.get("enabled", True))) or (
             bool(ga_rule) and bool(ga_rule.get("enabled", True))) or (
             bool(banner_rule) and bool(banner_rule.get("enabled", True))) or (
             bool(video_rule_img) and bool(video_rule_img.get("enabled", True))) or (
@@ -1287,6 +1372,9 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         reclassified = classify_by_color(entries, classify_rule, class_names, rgb_img, report)
         reclassified = classify_cards(entries, card_cls_rule, class_names, rgb_img, report,
                                       card_templates) or reclassified
+        reclassified = classify_transfer_cards(
+            entries, transfer_rule_img, class_names, rgb_img, report,
+            templates=transfer_templates) or reclassified
         reclassified = classify_group_announcements(entries, ga_rule, class_names, rgb_img, report) or reclassified
         ga_inferred = infer_group_announcements(
             entries, ga_infer_rule, class_names, rgb_img, report, img_path.name)

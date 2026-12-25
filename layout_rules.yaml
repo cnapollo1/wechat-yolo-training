@@ -10,6 +10,10 @@ classes:
   bubble_image:       {x1: 193}
   bubble_voice:       {x1: 197, height: 130}
   redpacket:          {x1: 196, width: 703, height_ladder: [265, 331], max_height_delta: 30}
+  redpacket_self:     {x2: 930, height_ladder: [265, 331], max_height_delta: 30}
+  # 转账卡片与红包卡片同为橙底，几何一致
+  transfer:           {x1: 196, width: 703, height_ladder: [265, 331], max_height_delta: 30}
+  transfer_self:      {x2: 930, height_ladder: [265, 331], max_height_delta: 30}
   bubble_text_self:   {x2: 930, height_ladder: [129, 261, 674], max_height_delta: 30}
   bubble_voice_self:  {x2: 931, height: 128}
   group_announcement: {box: [17, 292, 1091, 432]}
@@ -168,6 +172,19 @@ classify_notification_banner:
   green_max_frac: 0.15
   max_dark_frac: 0.02
   to: notification_banner
+
+classify_transfer:
+  # 橙色卡片细分：带白色对勾圆环 / 左下角“转账”字样的转账卡片 → transfer / transfer_self；
+  # 红包卡片没有这些特征，保持 redpacket / redpacket_self
+  enabled: true
+  from: [redpacket, redpacket_self]
+  white_threshold: 220
+  check_templates: [layout_assets/transfer_check_icon.png, layout_assets/transfer_check_top.png]
+  check_min_ncc: 0.7
+  label_templates: [layout_assets/transfer_label_text.png, layout_assets/transfer_label_partial.png]
+  label_min_ncc: 0.7
+  label_region_width: 220
+  label_region_height: 120
 
 classify_sticker_bubble:
   # bubble_text 框内彩色像素多、深色极少、非绿色文本气泡背景（表情包/动图）→ 改判 sticker / sticker_self
