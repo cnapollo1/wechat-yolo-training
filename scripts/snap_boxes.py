@@ -317,8 +317,8 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
         x1 = min(l[2] for l in block); x2 = max(l[3] for l in block)
         y1 = block[0][0]; y2 = block[-1][1]
         # 居中灰字若是日期/时间，不能补成系统通知：已有 timestamp 保留，没有则补 timestamp
-        probe = [max(0.0, x1 - 8), max(0.0, y1 - 6),
-                 min(float(W), x2 + 8), min(float(H), y2 + 6)]
+        probe = [float(max(0.0, x1 - 8)), float(max(0.0, y1 - 6)),
+                 float(min(float(W), x2 + 8)), float(min(float(H), y2 + 6))]
         texts = _ocr_crop_texts(rgb_img, probe)
         joined = "".join(texts) if texts else ""
         if joined and ts_pattern.search(joined):
