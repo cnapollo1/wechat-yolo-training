@@ -869,8 +869,9 @@ def infer_group_invite_cards(entries, rule, class_names, rgb_img, report) -> boo
     return changed
 
 
-def filter_blank_avatars(entries, rule, class_names, rgb_img, report, image_name="") -> bool:
-    """头像框内几乎全是聊天背景色（空白处误检）时丢弃。"""
+def filter_blank_avatars(entries, rule, class_names, rgb_img, report, image_name="",
+                         class_rules=None) -> bool:
+    """头像框内几乎全是聊天背景色（空白处误检）时丢弃；按吸附后的头像位置检查。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
         return False
     try:
@@ -892,7 +893,16 @@ def filter_blank_avatars(entries, rule, class_names, rgb_img, report, image_name
             continue
         if entry.get("name") not in names:
             continue
-        x1, y1, x2, y2 = entry["box"]
+        box = entry["box"]
+        cr = (class_rules or {}).get(entry.get("name"))
+        if cr:
+            try:
+                snapped, err = apply_rule(cr, tuple(box), W, H)
+                if snapped is not None and err is None:
+                    box = list(snapped)
+            except Exception:
+                pass
+        x1, y1, x2, y2 = box
         ix1, iy1 = max(0, int(round(x1))), max(0, int(round(y1)))
         ix2, iy2 = min(W, int(round(x2))), min(H, int(round(y2)))
         if ix2 <= ix1 or iy2 <= iy1:
@@ -2286,7 +2296,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         invites = infer_group_invite_cards(
             entries, invite_rule, class_names, rgb_img, report)
         avatars_filtered = filter_blank_avatars(
-            entries, avatar_filter_rule, class_names, rgb_img, report, img_path.name)
+            entries, avatar_filter_rule, class_names, rgb_img, report, img_path.name,
+            class_rules=rule_classes)
         sides_fixed = fix_card_sides(entries, rules.get("fix_card_sides") or {}, class_names, report)
         merged = merge_row_boxes(entries, row_rules, img_path.name, report, gray_img=gray_img)
         inferred = infer_missing_name_labels(

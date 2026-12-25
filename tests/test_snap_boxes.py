@@ -1401,6 +1401,13 @@ class RuleFixAdditionalTests(unittest.TestCase):
         self.assertEqual(rep["boxes_dropped"], 1)
         ps = out[0]; xc, w = float(ps[1]), float(ps[3])
         self.assertAlmostEqual((xc - w / 2) * 1126, 300, delta=2)
+        # 模型原始框在有色区域，但吸附到空白头像区后为空 → 丢弃
+        rules2 = dict(rules)
+        rules2["classes"] = {"avatar_other": {"x1": 700, "x2": 820, "height": 100}}
+        img2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img2).rectangle([100, 500, 200, 600], fill=(180, 60, 60))
+        _, out2 = self._run(img2, "av2", [self._yline(12, 100, 500, 200, 600)], rules2, names)
+        self.assertEqual(out2, [])
 
     def test_clipped_timestamp_from_bubble_image(self):
         from PIL import ImageDraw
