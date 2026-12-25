@@ -780,7 +780,42 @@ def classify_by_color(entries, rule, class_names, rgb_img, report) -> bool:
                         target = "direct_link"
         if target is None and name in map_from:
             pin = (b > 170) & (b - r > 80) & (b - g > 30)
-            if int(pin.sum()) >= int(map_cfg.get("min_pin_px", 300)):
+            pin_ok = int(pin.sum()) >= int(map_cfg.get("min_pin_px", 300))
+            if not pin_ok and map_cfg.get("green_pin", True):
+                gm = ((g > 140) & (g - r > 50) & (g - b > 40)).astype(np.uint8)
+                min_g = int(map_cfg.get("green_min_px", 1500))
+                if int(gm.sum()) >= min_g:
+                    try:
+                        import cv2
+                        num, _lab, stats, _cent = cv2.connectedComponentsWithStats(gm, 8)
+                        min_w = int(map_cfg.get("green_min_width", 40))
+                        max_w = int(map_cfg.get("green_max_width", 100))
+                        min_h = int(map_cfg.get("green_min_height", 90))
+                        max_h = int(map_cfg.get("green_max_height", 150))
+                        min_fill = float(map_cfg.get("green_min_fill", 0.2))
+                        max_fill = float(map_cfg.get("green_max_fill", 0.7))
+                        min_aspect = float(map_cfg.get("green_min_aspect", 1.35))
+                        for i in range(1, num):
+                            area = int(stats[i, cv2.CC_STAT_AREA])
+                            ww = int(stats[i, cv2.CC_STAT_WIDTH])
+                            hh = int(stats[i, cv2.CC_STAT_HEIGHT])
+                            if area < min_g or ww <= 0 or hh <= 0:
+                                continue
+                            fill = area / float(ww * hh)
+                            aspect = hh / float(ww)
+                            if (min_w <= ww <= max_w and min_h <= hh <= max_h
+                                    and min_fill <= fill <= max_fill and aspect >= min_aspect):
+                                pin_ok = True
+                                break
+                    except Exception:
+                        ys, xs = np.where(gm > 0)
+                        if len(xs):
+                            ww = int(xs.max() - xs.min() + 1); hh = int(ys.max() - ys.min() + 1)
+                            if ww > 0 and hh > 0:
+                                fill = len(xs) / float(ww * hh); aspect = hh / float(ww)
+                                pin_ok = (40 <= ww <= 100 and 90 <= hh <= 150
+                                          and 0.2 <= fill <= 0.7 and aspect >= 1.35)
+            if pin_ok:
                 target = "map_location"
         if target is None:
             continue
@@ -1085,7 +1120,9 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                                 "out_line": out_line})
                 continue
             report["boxes_ruled"] += 1
-            newbox, err = apply_rule(rule, (x1, y1, x2, y2), W, H)
+            boundary_y = (float(boundary_rule.get("y_min", 264))
+                          if boundary_rule and boundary_rule.get("enabled", True) else None)
+            newbox, err = apply_rule(rule, (x1, y1, x2, y2), W, H, boundary_y=boundary_y)
             if err:
                 report["boxes_error"] += 1
                 report["items"].append({
@@ -1144,9 +1181,10 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
     return report
 
 
-def apply_rule(rule, box, img_w, img_h):
+def apply_rule(rule, box, img_w, img_h, boundary_y=None):
     """按规则吸附像素框 (x1,y1,x2,y2)；返回 (新框, None) 或 (None, 错误)。"""
     x1, y1, x2, y2 = box
+    at_top_boundary = boundary_y is not None and y1 <= boundary_y + 1.0
     if "box" in rule:
         x1, y1, x2, y2 = (float(v) for v in rule["box"])
     else:
@@ -1162,11 +1200,11 @@ def apply_rule(rule, box, img_w, img_h):
                 x1 = x2 - w
             else:
                 x2 = x1 + w
-        if "height" in rule:
+        if "height" in rule and not at_top_boundary:
             cy = (y1 + y2) / 2.0
             y1 = cy - float(rule["height"]) / 2.0
             y2 = cy + float(rule["height"]) / 2.0
-        if "height_ladder" in rule:
+        if "height_ladder" in rule and not at_top_boundary:
             cur = y2 - y1
             target = min(rule["height_ladder"], key=lambda v: abs(v - cur))
             max_delta = rule.get("max_height_delta")

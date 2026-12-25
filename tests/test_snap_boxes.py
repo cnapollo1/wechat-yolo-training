@@ -632,6 +632,42 @@ class ProcessLabelsTests(unittest.TestCase):
             snap_boxes.process_labels(images, labels, rules, names, apply=True)
             self.assertEqual(int((labels / "tx.txt").read_text().split()[0]), 0)
 
+    def test_green_map_pin_and_excel_file_card(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {7: "card_share", 25: "card_share_self", 35: "map_location", 38: "file_card_self"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "classify_type": {"enabled": True,
+                         "map_location": {"from": ["card_share", "card_share_self"],
+                                          "min_pin_px": 300, "green_pin": True}},
+                     "classify_card": {"enabled": True,
+                         "file": {"templates": [str(ROOT / "layout_assets" / "file_icon_excel.png")],
+                                  "min_ncc": 0.55, "to": "file_card"},
+                         "plain_text": {"max_colored_px": 100, "max_blue_px": 100,
+                                        "min_height": 400, "to": "bubble_text"}}}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d = ImageDraw.Draw(im)
+            d.rectangle([190, 400, 600, 800], fill=(255, 255, 255))
+            green = (14, 194, 100)
+            d.ellipse([362, 445, 438, 521], fill=green)          # 外圆 76x76
+            d.ellipse([382, 465, 418, 501], fill=(255, 255, 255))  # 空心
+            d.rectangle([392, 505, 408, 570], fill=green)        # 竖杆
+            im.save(images / "map.png")
+            (labels / "map.txt").write_text(yline(7, 190, 400, 600, 800) + "\n")
+            tpl = Image.open(ROOT / "layout_assets" / "file_icon_excel.png").convert("RGB")
+            d.rectangle([190, 1100, 900, 1450], fill=(255, 255, 255))
+            im.paste(tpl, (738, 1200))
+            im.save(images / "xls.png")
+            (labels / "xls.txt").write_text(yline(25, 190, 1100, 900, 1450) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(int((labels / "map.txt").read_text().split()[0]), 35)
+            self.assertEqual(int((labels / "xls.txt").read_text().split()[0]), 38)
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)

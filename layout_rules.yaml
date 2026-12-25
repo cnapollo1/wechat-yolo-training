@@ -82,6 +82,16 @@ classify_type:
   map_location:
     from: [card_share, card_share_self]
     min_pin_px: 300
+    # 腾讯地图绿色定位点（棒棒糖：空心圆+竖杆），区别于 Excel 实心绿图标
+    green_pin: true
+    green_min_px: 1500
+    green_min_width: 40
+    green_max_width: 100
+    green_min_height: 90
+    green_max_height: 150
+    green_min_fill: 0.2
+    green_max_fill: 0.7
+    green_min_aspect: 1.35
 
 infer_system_notification:
   # 自动补检居中灰色系统提示（单行/多行块）；行内间距 ≤50px 合并，块间间距约 62–65px 自动分开
@@ -152,7 +162,8 @@ classify_card:
     region_bottom: 160
     to: link_card
   file:
-    templates: [layout_assets/file_icon_filled.png, layout_assets/file_icon_dashed.png]
+    templates: [layout_assets/file_icon_filled.png, layout_assets/file_icon_dashed.png,
+                layout_assets/file_icon_excel.png]
     min_ncc: 0.55
     to: file_card
   group_invite:
