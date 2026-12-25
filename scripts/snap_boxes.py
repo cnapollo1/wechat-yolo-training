@@ -605,6 +605,19 @@ def classify_cards(entries, rule, class_names, rgb_img, report, templates) -> bo
     return changed
 
 
+def _clip_to_content_boundary(name, box, rule):
+    """把越过标题栏/对话区分隔线的框上边裁到分隔线；title_bar 除外。"""
+    if not rule or not rule.get("enabled", True):
+        return box, False
+    if name in set(rule.get("exclude") or []):
+        return box, False
+    y_min = float(rule.get("y_min", 264))
+    x1, y1, x2, y2 = box
+    if y1 < y_min < y2:
+        return [x1, y_min, x2, y2], True
+    return box, False
+
+
 def apply_spam_filter(entries, rule, image_name, report) -> bool:
     """丢弃跨过标题栏的整屏幻觉框 & 包含时间戳/引用框的合成 bubble_text。"""
     if not rule:
@@ -863,6 +876,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         "boxes_inferred": 0,
         "boxes_reclassified": 0,
         "boxes_spam_dropped": 0,
+        "boxes_boundary_clipped": 0,
         "boxes_system_inferred": 0,
         "card_share_checked": 0,
         "card_share_without_icon": [],
@@ -932,6 +946,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         classify_rule = rules.get("classify_type") or {}
         card_cls_rule = rules.get("classify_card") or {}
         card_cls_enabled = bool(card_cls_rule) and bool(card_cls_rule.get("enabled", True))
+        boundary_rule = rules.get("content_boundary") or {}
         sys_rule = rules.get("infer_system_notification") or {}
         sys_enabled = bool(sys_rule) and bool(sys_rule.get("enabled", True))
         ga_rule = rules.get("classify_group_announcement") or {}
@@ -1007,9 +1022,15 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                     })
                     changed = True
                     continue
+            clipped_box, clipped = _clip_to_content_boundary(name, [x1, y1, x2, y2], boundary_rule)
+            if clipped:
+                x1, y1, x2, y2 = clipped_box
+                entry["box"] = clipped_box
+                report["boxes_boundary_clipped"] += 1
+                changed = True
             if not rule:
                 out_line = line
-                if entry.get("reclassified") or entry.get("inferred") or entry.get("inferred_system"):
+                if clipped or entry.get("reclassified") or entry.get("inferred") or entry.get("inferred_system"):
                     nxc = (x1 + x2) / 2 / W
                     nyc = (y1 + y2) / 2 / H
                     nw = (x2 - x1) / W
@@ -1031,6 +1052,12 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                 changed = True
                 continue
             nbx1, nby1, nbx2, nby2 = newbox
+            clipped_box, clipped = _clip_to_content_boundary(name, [nbx1, nby1, nbx2, nby2], boundary_rule)
+            if clipped:
+                nbx1, nby1, nbx2, nby2 = clipped_box
+                entry["box"] = clipped_box
+                report["boxes_boundary_clipped"] += 1
+                changed = True
             delta = max(abs(nbx1 - x1), abs(nby1 - y1), abs(nbx2 - x2), abs(nby2 - y2))
             flag = delta > threshold
             if flag:

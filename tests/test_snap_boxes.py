@@ -582,6 +582,23 @@ class ProcessLabelsTests(unittest.TestCase):
         self.assertEqual(rep["boxes_reclassified"], 1)
         self.assertEqual(int((self.labels / "mt.txt").read_text().split()[0]), 39)
 
+    def test_content_boundary_clips_only_crossing_boxes(self):
+        rules = {"resolution": [1126, 2436], "classes": {},
+                 "content_boundary": {"enabled": True, "y_min": 264, "exclude": ["title_bar"]}}
+        names = {2: "bubble_image", 30: "title_bar"}
+        self._write("cb", 1126, 2436, [
+            "2 0.5 0.205 0.6 0.25",     # bubble_image 跨越分隔线 → y1 裁到 264
+            "30 0.5 0.08 0.27 0.04",    # title_bar 不裁
+        ])
+        snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        out = {}
+        for l in (self.labels / "cb.txt").read_text().splitlines():
+            q = l.split(); c = int(q[0]); xc, yc, w, h = map(float, q[1:])
+            out[c] = [round((xc - w / 2) * 1126), round((yc - h / 2) * 2436),
+                      round((xc + w / 2) * 1126), round((yc + h / 2) * 2436)]
+        self.assertEqual(out[2][1], 264)
+        self.assertLess(out[30][1], 264)
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)

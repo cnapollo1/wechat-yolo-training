@@ -32,6 +32,12 @@ row_merge:
     min_y_overlap: 0.5
     fit_text_right: true   # 合并后按该行文字像素右边界扩展 x2（长昵称）
 
+content_boundary:
+  # 聊天内容框不得超过标题栏与对话区的分隔线（实测 hairline 在 y≈263–264，内容从 y=264 开始）
+  enabled: true
+  y_min: 264
+  exclude: [title_bar]
+
 spam_filter:
   # 跨过标题栏的整屏级幻觉框丢弃（保留正常宽度、如顶部裁切卡片 0020）
   cross_title:
