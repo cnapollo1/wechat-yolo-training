@@ -411,6 +411,45 @@ def classify_group_announcements(entries, rule, class_names, rgb_img, report) ->
     return changed
 
 
+def infer_group_announcements(entries, rule, class_names, rgb_img, report, image_name="") -> bool:
+    """群公告条漏检补标：固定条区域白底 + 黄色喇叭图标且无 group_announcement 时补一个。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    name_to_id = {v: k for k, v in class_names.items()}
+    target_id = name_to_id.get("group_announcement")
+    if target_id is None:
+        return False
+    if any((not e.get("malformed")) and (not e.get("merged"))
+           and e.get("name") == "group_announcement" for e in entries):
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    box = rule.get("box") or [17, 292, 1091, 432]
+    bx1, by1, bx2, by2 = [int(round(float(v))) for v in box]
+    bx1 = max(0, bx1); by1 = max(0, by1)
+    bx2 = min(arr.shape[1], bx2); by2 = min(arr.shape[0], by2)
+    if bx2 <= bx1 or by2 <= by1:
+        return False
+    reg = arr[by1:by2, bx1:bx2]
+    r, g, b = reg[:, :, 0], reg[:, :, 1], reg[:, :, 2]
+    yellow = int(((r > 200) & (g > 120) & (b < 80)).sum())
+    if yellow < int(rule.get("yellow_min_px", 300)):
+        return False
+    white_frac = float((reg.min(axis=2) > 240).mean())
+    if white_frac < float(rule.get("min_white_frac", 0.6)):
+        return False
+    entries.append({
+        "cls_id": target_id, "name": "group_announcement",
+        "box": [float(bx1), float(by1), float(bx2), float(by2)],
+        "raw": "", "inferred": True,
+    })
+    report["boxes_inferred"] = report.get("boxes_inferred", 0) + 1
+    return True
+
+
 def classify_notification_banners(entries, rule, class_names, rgb_img, report) -> bool:
     """右上角白色胶囊 + 绿色文字/双箭头 → notification_banner。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -1125,11 +1164,13 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         sys_rule = rules.get("infer_system_notification") or {}
         sys_enabled = bool(sys_rule) and bool(sys_rule.get("enabled", True))
         ga_rule = rules.get("classify_group_announcement") or {}
+        ga_infer_rule = rules.get("infer_group_announcement") or {}
         video_rule_img = rules.get("classify_video") or {}
         shot_rule = rules.get("classify_screenshot_bubble") or {}
         sticker_rule = rules.get("classify_sticker_bubble") or {}
         banner_rule = rules.get("classify_notification_banner") or {}
-        extra_rgb = (bool(ga_rule) and bool(ga_rule.get("enabled", True))) or (
+        extra_rgb = (bool(ga_infer_rule) and bool(ga_infer_rule.get("enabled", True))) or (
+            bool(ga_rule) and bool(ga_rule.get("enabled", True))) or (
             bool(banner_rule) and bool(banner_rule.get("enabled", True))) or (
             bool(video_rule_img) and bool(video_rule_img.get("enabled", True))) or (
             bool(shot_rule) and bool(shot_rule.get("enabled", True))) or (
@@ -1156,6 +1197,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         reclassified = classify_cards(entries, card_cls_rule, class_names, rgb_img, report,
                                       card_templates) or reclassified
         reclassified = classify_group_announcements(entries, ga_rule, class_names, rgb_img, report) or reclassified
+        ga_inferred = infer_group_announcements(
+            entries, ga_infer_rule, class_names, rgb_img, report, img_path.name)
         banner_rule = rules.get("classify_notification_banner") or {}
         reclassified = classify_notification_banners(entries, banner_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_sticker_bubbles(entries, sticker_rule, class_names, rgb_img, report) or reclassified
@@ -1167,7 +1210,19 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             entries, infer_rule, class_names, W, H, gray_img, img_path.name, report)
         sys_inferred = infer_system_notifications(entries, sys_rule, class_names, rgb_img, report, img_path.name)
         records = []  # str（原样保留的行）或 box record dict
-        changed = spammed or reclassified or merged or inferred or sys_inferred
+        changed = spammed or reclassified or merged or inferred or sys_inferred or ga_inferred
+        # 存在群公告条时，内容上边界下移到群公告条下方（标题栏分隔线随之下移）
+        eff_boundary_rule = boundary_rule
+        if (boundary_rule and boundary_rule.get("enabled", True)
+                and boundary_rule.get("y_min_group_announcement") is not None
+                and any((not e.get("malformed")) and (not e.get("merged"))
+                        and e.get("name") == "group_announcement" for e in entries)):
+            eff_boundary_rule = dict(boundary_rule)
+            eff_boundary_rule["y_min"] = max(
+                float(boundary_rule.get("y_min", 264)),
+                float(boundary_rule["y_min_group_announcement"]))
+            eff_boundary_rule["exclude"] = sorted(
+                set(boundary_rule.get("exclude") or []) | {"group_announcement"})
         for entry in entries:
             if entry.get("malformed"):
                 records.append(entry["raw"])
@@ -1205,7 +1260,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                     })
                     changed = True
                     continue
-            clipped_box, clipped = _clip_to_content_boundary(name, [x1, y1, x2, y2], boundary_rule)
+            clipped_box, clipped = _clip_to_content_boundary(name, [x1, y1, x2, y2], eff_boundary_rule)
             if clipped:
                 x1, y1, x2, y2 = clipped_box
                 entry["box"] = clipped_box
@@ -1223,11 +1278,11 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                                 "out_line": out_line})
                 continue
             report["boxes_ruled"] += 1
-            boundary_y = (float(boundary_rule.get("y_min", 264))
-                          if boundary_rule and boundary_rule.get("enabled", True) else None)
-            boundary_bottom_y = (float(boundary_rule.get("y_max", 2141))
-                                 if boundary_rule and boundary_rule.get("enabled", True)
-                                 and boundary_rule.get("y_max") is not None else None)
+            boundary_y = (float(eff_boundary_rule.get("y_min", 264))
+                          if eff_boundary_rule and eff_boundary_rule.get("enabled", True) else None)
+            boundary_bottom_y = (float(eff_boundary_rule.get("y_max", 2141))
+                                 if eff_boundary_rule and eff_boundary_rule.get("enabled", True)
+                                 and eff_boundary_rule.get("y_max") is not None else None)
             newbox, err = apply_rule(rule, (x1, y1, x2, y2), W, H,
                                      boundary_y=boundary_y, boundary_bottom_y=boundary_bottom_y)
             if err:
@@ -1241,7 +1296,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                 changed = True
                 continue
             nbx1, nby1, nbx2, nby2 = newbox
-            clipped_box, clipped = _clip_to_content_boundary(name, [nbx1, nby1, nbx2, nby2], boundary_rule)
+            clipped_box, clipped = _clip_to_content_boundary(name, [nbx1, nby1, nbx2, nby2], eff_boundary_rule)
             if clipped:
                 nbx1, nby1, nbx2, nby2 = clipped_box
                 entry["box"] = clipped_box

@@ -488,6 +488,56 @@ class ProcessLabelsTests(unittest.TestCase):
             vid = (labels / "vid.txt").read_text().split()
             self.assertEqual(int(vid[0]), 4)
 
+    def test_infer_group_announcement_and_moved_content_boundary(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {0: "bubble_text", 19: "group_announcement", 30: "title_bar"}
+            rules = {"resolution": [1126, 2436],
+                     "classes": {"group_announcement": {"box": [17, 292, 1091, 432]}},
+                     "infer_group_announcement": {
+                         "enabled": True, "box": [17, 292, 1091, 432],
+                         "yellow_min_px": 300, "min_white_frac": 0.6},
+                     "content_boundary": {
+                         "enabled": True, "y_min": 264, "y_min_group_announcement": 456,
+                         "y_max": 2141, "exclude": ["title_bar", "group_announcement"]}}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            # 群公告条白底+黄色喇叭，模型漏检公告条；顶部裁切气泡 y1=425 应裁到群公告下分隔线 456
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d = ImageDraw.Draw(im)
+            d.rounded_rectangle([17, 292, 1091, 432], radius=16, fill=(255, 255, 255))
+            d.rectangle([60, 330, 130, 400], fill=(255, 180, 0))
+            im.save(images / "ga.png")
+            (labels / "ga.txt").write_text(
+                yline(0, 190, 425, 969, 556) + "\n" + yline(30, 400, 172, 700, 225) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_inferred"], 1)
+            out = {}
+            for l in (labels / "ga.txt").read_text().splitlines():
+                q = l.split(); c = int(q[0]); xc, yc, w, h = map(float, q[1:])
+                out[c] = [round((xc - w / 2) * 1126), round((yc - h / 2) * 2436),
+                          round((xc + w / 2) * 1126), round((yc + h / 2) * 2436)]
+            self.assertIn(19, out)
+            self.assertEqual(out[19], [17, 292, 1091, 432])
+            self.assertEqual(out[0][1], 456)
+            self.assertEqual(out[30][1], 172)
+            # 无群公告：顶部白色文本气泡（白占比低）不补标，内容边界保持 264
+            im2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d2 = ImageDraw.Draw(im2)
+            d2.rectangle([190, 264, 554, 396], fill=(255, 255, 255))
+            d2.rectangle([210, 300, 330, 380], fill=(255, 180, 0))
+            im2.save(images / "nga.png")
+            (labels / "nga.txt").write_text(yline(0, 190, 240, 554, 396) + "\n")
+            rep2 = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            out2 = (labels / "nga.txt").read_text().split()
+            self.assertEqual(int(out2[0]), 0)
+            self.assertEqual(rep2["boxes_inferred"], 0)
+            xc, yc, w, h = map(float, out2[1:])
+            self.assertEqual(round((yc - h / 2) * 2436), 264)
+
     def test_screenshot_bubble_becomes_self_image(self):
         from PIL import ImageDraw
         with tempfile.TemporaryDirectory() as tmp:
