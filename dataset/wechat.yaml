@@ -44,7 +44,8 @@ names:
   42: group_invite_card_self
   43: link_card
   44: link_card_self
-nc: 45
+  45: wecom_icon
+nc: 46
 path: /Users/mac/projects/wechat-yolo-training/dataset
 train: images/train
 val: images/val

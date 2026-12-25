@@ -150,7 +150,8 @@ def infer_missing_name_labels(entries, rule, class_names, W, H, gray_img, image_
     name_labels = [e for e in entries if not e.get("malformed") and not e.get("merged")
                    and e.get("name") == "name_label"]
     msg_exclude = {"avatar_other", "avatar_self", "name_label", "timestamp", "title_bar",
-                   "group_announcement", "notification_banner", "system_notification", "unread_badge"}
+                   "group_announcement", "notification_banner", "system_notification", "unread_badge",
+                   "wecom_icon"}
     x1_default = float(rule.get("x1", 198))
     left = int(rule.get("x_min", 190))
     right = int(min(W, float(rule.get("x_max", 1060))))
@@ -409,6 +410,42 @@ def classify_group_announcements(entries, rule, class_names, rgb_img, report) ->
             report["boxes_reclassified"] += 1
             changed = True
     return changed
+
+
+def infer_wecom_icons(entries, rule, class_names, gray_img, W, H, report, image_name="", template=None) -> bool:
+    """标题栏蓝色“企业微信”图标漏检补标：固定模板匹配。"""
+    if not rule or not rule.get("enabled", True) or gray_img is None or template is None:
+        return False
+    try:
+        import numpy as np
+        import cv2
+    except ImportError:
+        return False
+    name_to_id = {v: k for k, v in class_names.items()}
+    target_id = name_to_id.get("wecom_icon")
+    if target_id is None:
+        return False
+    if any((not e.get("malformed")) and (not e.get("merged"))
+           and e.get("name") == "wecom_icon" for e in entries):
+        return False
+    arr = np.asarray(gray_img).astype(np.float32)
+    x0 = int(rule.get("x_min", 250)); x1 = int(min(W, float(rule.get("x_max", 1060))))
+    y0 = int(rule.get("y_min", 150)); y1 = int(min(H, float(rule.get("y_max", 245))))
+    th, tw = template.shape[:2]
+    if x1 - x0 < tw or y1 - y0 < th:
+        return False
+    res = cv2.matchTemplate(arr[y0:y1, x0:x1], template, cv2.TM_CCOEFF_NORMED)
+    _, max_val, _, max_loc = cv2.minMaxLoc(res)
+    if max_val < float(rule.get("min_ncc", 0.8)):
+        return False
+    bx = float(x0 + max_loc[0]); by = float(y0 + max_loc[1])
+    entries.append({
+        "cls_id": target_id, "name": "wecom_icon",
+        "box": [bx, by, bx + tw, by + th],
+        "raw": "", "inferred": True,
+    })
+    report["boxes_inferred"] = report.get("boxes_inferred", 0) + 1
+    return True
 
 
 def infer_group_announcements(entries, rule, class_names, rgb_img, report, image_name="") -> bool:
@@ -790,16 +827,23 @@ def apply_spam_filter(entries, rule, image_name, report, rgb_img=None) -> bool:
         y_top = float(ct.get("y_top", 132)); y_bottom = float(ct.get("y_bottom", 264))
         min_x1 = float(ct.get("min_x1", 180)); max_w = float(ct.get("max_width", 850))
         max_white = float(ct.get("max_white_frac", 0.25))
+        drop_contains = set(ct.get("drop_if_contains") or [])
+        dedupe_overlap = float(ct.get("dedupe_overlap", 0.8))
         try:
             import numpy as np
             arr = np.asarray(rgb_img).astype(int) if rgb_img is not None else None
         except Exception:
             arr = None
+
+        def _is_cross(box):
+            return (box[1] < y_top and box[3] > y_bottom
+                    and (box[0] < min_x1 or (box[2] - box[0]) > max_w))
+
         for entry in entries:
             if entry.get("malformed") or entry.get("merged"):
                 continue
             x1, y1, x2, y2 = entry["box"]
-            if not (y1 < y_top and y2 > y_bottom and (x1 < min_x1 or (x2 - x1) > max_w)):
+            if not _is_cross(entry["box"]):
                 continue
             white_frac = 0.0
             if arr is not None:
@@ -808,18 +852,41 @@ def apply_spam_filter(entries, rule, image_name, report, rgb_img=None) -> bool:
                 if ix2 > ix1 and iy2 > iy1:
                     sub = arr[iy1:iy2, ix1:ix2]
                     white_frac = float((sub.min(axis=2) > 245).mean())
-            if white_frac > max_white:
+            reason = None
+            if white_frac <= max_white:
+                reason = "spam_cross_title"
+            if reason is None and drop_contains:
+                for other in entries:
+                    if other is entry or other.get("malformed") or other.get("merged"):
+                        continue
+                    if other.get("name") not in drop_contains:
+                        continue
+                    inner_area = max(1.0, _box_area(other["box"]))
+                    if _box_overlap_area(entry["box"], other["box"]) / inner_area >= 0.8:
+                        reason = "spam_contains_title_icon"
+                        break
+            if reason is None and dedupe_overlap > 0:
+                for other in entries:
+                    if other is entry or other.get("malformed") or other.get("merged"):
+                        continue
+                    if other.get("name") != entry.get("name"):
+                        continue
+                    if _is_cross(other["box"]):
+                        continue
+                    if _overlap_ratio(entry["box"], other["box"]) >= dedupe_overlap:
+                        reason = "spam_cross_duplicate"
+                        break
+            if reason is None:
                 continue
-            if True:
-                entry["merged"] = True
-                report["boxes_spam_dropped"] += 1
-                dropped = True
-                report["items"].append({
-                    "image": image_name, "class": entry.get("name"),
-                    "before": [float(v) for v in entry["box"]], "after": None,
-                    "flag": False, "error": None, "band": None,
-                    "dropped": True, "reason": "spam_cross_title",
-                })
+            entry["merged"] = True
+            report["boxes_spam_dropped"] += 1
+            dropped = True
+            report["items"].append({
+                "image": image_name, "class": entry.get("name"),
+                "before": [float(v) for v in entry["box"]], "after": None,
+                "flag": False, "error": None, "band": None,
+                "dropped": True, "reason": reason,
+            })
     cb = rule.get("composite_bubble") or {}
     if cb and cb.get("enabled", True):
         from_names = set(cb.get("from") or [])
@@ -916,10 +983,15 @@ def classify_by_color(entries, rule, class_names, rgb_img, report) -> bool:
                     if len(cols) and int(cols.max() - cols.min() + 1) >= int(direct_cfg.get("min_bbox_width", 200)):
                         target = "direct_link"
         if target is None and name in map_from:
-            pin = (b > 170) & (b - r > 80) & (b - g > 30)
+            # 只在内容区(y>=pin_y_min)找地图 pin，排除标题栏蓝色“企业微信”图标
+            y_off = max(0, int(map_cfg.get("pin_y_min", 264)) - iy1)
+            if y_off >= sub.shape[0]:
+                continue
+            pr, pg, pb = r[y_off:], g[y_off:], b[y_off:]
+            pin = (pb > 170) & (pb - pr > 80) & (pb - pg > 30)
             pin_ok = int(pin.sum()) >= int(map_cfg.get("min_pin_px", 300))
             if not pin_ok and map_cfg.get("green_pin", True):
-                gm = ((g > 140) & (g - r > 50) & (g - b > 40)).astype(np.uint8)
+                gm = ((pg > 140) & (pg - pr > 50) & (pg - pb > 40)).astype(np.uint8)
                 min_g = int(map_cfg.get("green_min_px", 1500))
                 if int(gm.sum()) >= min_g:
                     try:
@@ -1063,7 +1135,9 @@ def resolve_overlaps(records, rule, image_name, report) -> bool:
     kept = []
     for rec in remaining:
         winner = next((k for k in kept if _overlap_ratio(rec["box"], k["box"]) >= min_overlap), None)
-        if winner is not None and rec.get("name") not in protected:
+        # 受保护类不被其它类吞掉；但同名重复框仍要合并去重
+        if winner is not None and (rec.get("name") not in protected
+                                   or rec.get("name") == winner.get("name")):
             _drop(rec, winner.get("name"))
             continue
         kept.append(rec)
@@ -1136,6 +1210,18 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                 video_template = (np.asarray(vim.convert("L")) > 127).astype(np.float32)
         except Exception:
             video_template = None
+    wecom_rule = rules.get("infer_wecom_icon") or {}
+    wecom_template = None
+    if wecom_rule and wecom_rule.get("enabled", True) and wecom_rule.get("template"):
+        try:
+            import numpy as np
+            wp = Path(wecom_rule["template"])
+            if not wp.is_absolute():
+                wp = Path(__file__).resolve().parents[1] / wp
+            with Image.open(wp) as wim:
+                wecom_template = np.asarray(wim.convert("L")).astype(np.float32)
+        except Exception:
+            wecom_template = None
     card_tpl_z = card_tpl_norm = None
     card_rule = rules.get("card_share_link_icon") or {}
     if card_rule and card_rule.get("enabled", True) and card_rule.get("template"):
@@ -1161,6 +1247,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         card_cls_rule = rules.get("classify_card") or {}
         card_cls_enabled = bool(card_cls_rule) and bool(card_cls_rule.get("enabled", True))
         boundary_rule = rules.get("content_boundary") or {}
+        wecom_rule = rules.get("infer_wecom_icon") or {}
         sys_rule = rules.get("infer_system_notification") or {}
         sys_enabled = bool(sys_rule) and bool(sys_rule.get("enabled", True))
         ga_rule = rules.get("classify_group_announcement") or {}
@@ -1178,7 +1265,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         card_rule = rules.get("card_share_link_icon") or {}
         card_enabled = bool(card_rule) and bool(card_rule.get("enabled", True))
         need_pixels = any(rule.get("fit_text_right") for rule in row_rules) or (
-            bool(infer_rule) and bool(infer_rule.get("enabled", True))) or card_enabled
+            bool(infer_rule) and bool(infer_rule.get("enabled", True))) or card_enabled or (
+            bool(wecom_rule) and bool(wecom_rule.get("enabled", True)))
         spam_filter_cfg = rules.get("spam_filter") or {}
         need_rgb = (bool(classify_rule) and bool(classify_rule.get("enabled", True))) or card_cls_enabled or sys_enabled or extra_rgb or bool(spam_filter_cfg)
         with Image.open(img_path) as im:
@@ -1191,6 +1279,9 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             continue
         lines = label_path.read_text(encoding="utf-8").splitlines()
         entries = _parse_entries(lines, class_names, W, H, report)
+        wecom_inferred = infer_wecom_icons(
+            entries, wecom_rule, class_names, gray_img, W, H, report, img_path.name,
+            template=wecom_template)
         spam_rule = rules.get("spam_filter") or {}
         spammed = apply_spam_filter(entries, spam_rule, img_path.name, report, rgb_img=rgb_img) if spam_rule else False
         reclassified = classify_by_color(entries, classify_rule, class_names, rgb_img, report)
@@ -1210,7 +1301,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             entries, infer_rule, class_names, W, H, gray_img, img_path.name, report)
         sys_inferred = infer_system_notifications(entries, sys_rule, class_names, rgb_img, report, img_path.name)
         records = []  # str（原样保留的行）或 box record dict
-        changed = spammed or reclassified or merged or inferred or sys_inferred or ga_inferred
+        changed = (spammed or reclassified or merged or inferred or sys_inferred
+                   or ga_inferred or wecom_inferred)
         # 存在群公告条时，内容上边界下移到群公告条下方（标题栏分隔线随之下移）
         eff_boundary_rule = boundary_rule
         if (boundary_rule and boundary_rule.get("enabled", True)
@@ -1235,7 +1327,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             x1, y1, x2, y2 = entry["box"]
             report["boxes_total"] += 1
             pre_band = check_band((x1, y1, x2, y2), bands)
-            if pre_band is not None and name != "title_bar":
+            if pre_band is not None and name not in ("title_bar", "wecom_icon"):
                 report["boxes_dropped"] += 1
                 report["items"].append({
                     "image": img_path.name, "class": name,
@@ -1307,7 +1399,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             if flag:
                 report["boxes_flagged"] += 1
             band = check_band((nbx1, nby1, nbx2, nby2), bands)
-            drop = band is not None and name != "title_bar"
+            drop = band is not None and name not in ("title_bar", "wecom_icon")
             report["items"].append({
                 "image": img_path.name, "class": name,
                 "before": [x1, y1, x2, y2], "after": [nbx1, nby1, nbx2, nby2],

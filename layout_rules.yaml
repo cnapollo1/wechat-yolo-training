@@ -50,6 +50,10 @@ spam_filter:
     min_x1: 180
     max_width: 850
     max_white_frac: 0.25
+    # 覆盖标题栏“企业微信”图标的框一定跨过标题栏 → 丢弃
+    drop_if_contains: [wecom_icon]
+    # 同类的非跨标题栏框与它高度重合时，丢弃这个跨标题栏外层重复框
+    dedupe_overlap: 0.8
   # 包含时间戳/引用框的合成幻觉 bubble_text 丢弃（如 0009/0012 的大框）
   composite_bubble:
     enabled: true
@@ -86,6 +90,8 @@ classify_type:
   map_location:
     from: [card_share, card_share_self]
     min_pin_px: 300
+    # 地图 pin 只在内容区(y>=264)里找，避免标题栏蓝色“企业微信”图标被误判为 pin
+    pin_y_min: 264
     # 腾讯地图绿色定位点（棒棒糖：空心圆+竖杆），区别于 Excel 实心绿图标
     green_pin: true
     green_min_px: 1500
@@ -127,6 +133,16 @@ classify_group_announcement:
   min_overlap: 0.5
   yellow_min_px: 300
   min_white_frac: 0.6
+
+infer_wecom_icon:
+  # 标题栏右侧蓝色“企业微信”图标（52×42，y≈177..219）；模板匹配补标，供规则排除标题栏图标
+  enabled: true
+  template: layout_assets/wecom_icon.png
+  x_min: 250
+  x_max: 1060
+  y_min: 150
+  y_max: 245
+  min_ncc: 0.8
 
 infer_group_announcement:
   # 群公告条模型漏检时：固定条区域白底 + 左侧黄色喇叭图标 → 自动补标 group_announcement
@@ -220,7 +236,7 @@ overlap_resolve:
   # 分类不能叠加：重叠达到阈值时只保留外层/更具体的框（bubble_text 等通用类让位）
   min_overlap: 0.8
   generic_classes: [bubble_text, bubble_text_self]
-  protected_classes: [title_bar]
+  protected_classes: [title_bar, group_announcement]
 
 bands:
   # 状态栏/标题栏：只有框完全落在带内（完全在状态栏以上 / 分隔线以上）才丢弃，跨过的保留

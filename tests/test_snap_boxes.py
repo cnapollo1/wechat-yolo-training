@@ -792,6 +792,94 @@ class ProcessLabelsTests(unittest.TestCase):
         yc, h = float(parts[2]), float(parts[4])
         self.assertAlmostEqual((yc + h / 2) * 2436, 2141.0, delta=1.0)
 
+    def test_infer_wecom_icon_kept_in_title_bar(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {30: "title_bar", 45: "wecom_icon"}
+            rules = {"resolution": [1126, 2436],
+                     "classes": {},
+                     "bands": {"top": {"y_max": 264, "fully_above": True}},
+                     "infer_wecom_icon": {
+                         "enabled": True,
+                         "template": str(ROOT / "layout_assets" / "wecom_icon.png"),
+                         "x_min": 250, "x_max": 1060, "y_min": 150, "y_max": 245,
+                         "min_ncc": 0.8}}
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            tpl = Image.open(ROOT / "layout_assets" / "wecom_icon.png").convert("RGB")
+            im.paste(tpl, (889, 177))
+            im.save(images / "w.png")
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            (labels / "w.txt").write_text(yline(30, 140, 172, 874, 225) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_inferred"], 1)
+            out = [l.split() for l in (labels / "w.txt").read_text().splitlines()]
+            icon = [p for p in out if int(p[0]) == 45]
+            self.assertEqual(len(icon), 1)
+            xc, yc, w, h = map(float, icon[0][1:])
+            self.assertAlmostEqual((xc - w / 2) * 1126, 889.0, delta=1.0)
+            self.assertAlmostEqual((yc - h / 2) * 2436, 177.0, delta=1.0)
+
+    def test_cross_title_drops_icon_container_and_duplicate_outer(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {7: "card_share", 0: "bubble_text", 45: "wecom_icon"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "spam_filter": {"cross_title": {
+                         "enabled": True, "y_top": 132, "y_bottom": 264,
+                         "min_x1": 180, "max_width": 850, "max_white_frac": 0.25,
+                         "drop_if_contains": ["wecom_icon"], "dedupe_overlap": 0.8}}}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            # 白底整屏 card_share（白占比>0.25）覆盖标题栏企业微信图标 → 丢弃
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            ImageDraw.Draw(im).rectangle([17, 292, 1091, 432], fill=(255, 255, 255))
+            im.save(images / "a.png")
+            (labels / "a.txt").write_text(
+                yline(45, 721, 177, 773, 219) + "\n" + yline(7, 5, 0, 1105, 435) + "\n")
+            # 外层跨标题栏 bubble_text 与内层非跨标题栏 bubble_text 重合 → 丢弃外层
+            (labels / "a.txt").write_text(
+                (labels / "a.txt").read_text()
+                + yline(0, 0, 0, 1094, 774) + "\n" + yline(0, 210, 0, 991, 769) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_spam_dropped"], 2)
+            out = [l.split() for l in (labels / "a.txt").read_text().splitlines()]
+            classes = sorted(int(p[0]) for p in out)
+            self.assertEqual(classes, [0, 45])
+
+    def test_map_location_pin_ignores_title_bar_icon(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {7: "card_share", 35: "map_location"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "classify_type": {"enabled": True,
+                                       "share_code": {"from": []},
+                                       "direct_link": {"from": []},
+                                       "map_location": {"from": ["card_share"],
+                                                        "min_pin_px": 300, "pin_y_min": 264,
+                                                        "green_pin": False}}}
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            # 标题栏里 44x38 蓝图标（>300px），跨标题栏 card_share 不应被判成 map_location
+            im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+            d = ImageDraw.Draw(im)
+            d.rectangle([721, 177, 765, 215], fill=(30, 100, 220))
+            d.rectangle([200, 500, 900, 800], fill=(255, 255, 255))
+            im.save(images / "m.png")
+            (labels / "m.txt").write_text(yline(7, 5, 0, 1105, 435) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_reclassified"], 0)
+            self.assertEqual(int((labels / "m.txt").read_text().split()[0]), 7)
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)
