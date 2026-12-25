@@ -345,7 +345,8 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
     for e in entries:
         if e.get("malformed") or e.get("merged") or e.get("inferred"):
             continue
-        if e.get("name") not in ("bubble_text", "bubble_text_self", "bubble_quote", "bubble_quote_self"):
+        if e.get("name") not in ("bubble_text", "bubble_text_self", "bubble_quote",
+                                 "bubble_quote_self", "name_label"):
             continue
         bx = e["box"]
         if not any(_box_overlap_area(bx, blk) > 0 for blk in added_blocks):
@@ -366,6 +367,338 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
                 "dropped": True, "reason": "replaced_by_system_notification",
             })
     return bool(added_blocks)
+
+
+def _reclassify_entry(entry, target, name_to_id, report) -> bool:
+    new_id = name_to_id.get(target)
+    if new_id is None:
+        return False
+    entry["cls_id"] = new_id
+    entry["name"] = target
+    entry["reclassified"] = True
+    report["boxes_reclassified"] += 1
+    return True
+
+
+def filter_group_announcements(entries, rule, class_names, rgb_img, report, image_name="") -> bool:
+    """群公告条必须有黄色喇叭与白底；没有图标的 group_announcement 误检直接丢弃。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    box = rule.get("box") or [17, 292, 1091, 432]
+    bx1, by1, bx2, by2 = [int(round(float(v))) for v in box]
+    bx1 = max(0, bx1); by1 = max(0, by1); bx2 = min(arr.shape[1], bx2); by2 = min(arr.shape[0], by2)
+    if bx2 <= bx1 or by2 <= by1:
+        return False
+    reg = arr[by1:by2, bx1:bx2]
+    r, g, b = reg[:, :, 0], reg[:, :, 1], reg[:, :, 2]
+    yellow = int(((r > 200) & (g > 120) & (b < 80)).sum())
+    white_frac = float((reg.min(axis=2) > 240).mean())
+    if yellow >= int(rule.get("yellow_min_px", 300)) and white_frac >= float(rule.get("min_white_frac", 0.6)):
+        return False
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged"):
+            continue
+        if entry.get("name") != "group_announcement":
+            continue
+        entry["merged"] = True
+        report["boxes_dropped"] += 1
+        report["items"].append({
+            "image": image_name, "class": "group_announcement",
+            "before": [float(v) for v in entry["box"]], "after": None,
+            "flag": False, "error": None, "band": None,
+            "dropped": True, "reason": "group_announcement_no_icon",
+        })
+        changed = True
+    return changed
+
+
+def classify_redpackets(entries, rule, class_names, rgb_img, report) -> bool:
+    """橙底红包卡片识别：定位橙色连通区域，用 OCR 关键词/红色信封像素确认后补 redpacket。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+        import cv2
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    H, W = arr.shape[:2]
+    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+    orange = ((r > int(rule.get("orange_min_r", 200)))
+              & (g > int(rule.get("orange_min_g", 90)))
+              & (g < int(rule.get("orange_max_g", 205)))
+              & (b < int(rule.get("orange_max_b", 120)))).astype(np.uint8)
+    # 只在内容区找橙色卡片，避开标题栏/输入栏
+    orange[:264] = 0
+    orange[2141:] = 0
+    orange[:, :60] = 0
+    orange[:, 1060:] = 0
+    if int(orange.sum()) == 0:
+        return False
+    kernel = np.ones((9, 9), np.uint8)
+    dilated = cv2.dilate(orange, kernel, iterations=1)
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(dilated, 8)
+    name_to_id = {v: k for k, v in class_names.items()}
+    target = rule.get("to", "redpacket")
+    if target not in name_to_id:
+        return False
+    replaceables = set(rule.get("replace_classes") or [])
+    min_w = float(rule.get("min_width", 450)); min_h = float(rule.get("min_height", 130))
+    min_area = float(rule.get("min_area", 40000))
+    min_ofrac = float(rule.get("min_orange_frac", 0.35))
+    min_red = int(rule.get("min_red_px", 500))
+    keywords = [str(k).replace(" ", "") for k in (rule.get("keywords") or [])]
+    replace_ov = float(rule.get("replace_overlap", 0.5))
+    cards: list[tuple[int, int, int, int]] = []
+    for i in range(1, n):
+        x, y, w, h, _ = (int(v) for v in stats[i])
+        if w < min_w or h < min_h or w * h < min_area:
+            continue
+        comp = (labels == i) & (orange > 0)
+        ys, xs = np.where(comp)
+        if len(xs) == 0:
+            continue
+        bx1, bx2 = int(xs.min()), int(xs.max()) + 1
+        by1, by2 = int(ys.min()), int(ys.max()) + 1
+        if (bx2 - bx1) < min_w or (by2 - by1) < min_h:
+            continue
+        sub_orange = orange[by1:by2, bx1:bx2]
+        ofrac = float(sub_orange.mean())
+        if ofrac < min_ofrac:
+            continue
+        red_px = int(((r[by1:by2, bx1:bx2] > 170) & (g[by1:by2, bx1:bx2] < 110)
+                      & (b[by1:by2, bx1:bx2] < 100)).sum())
+        texts = _ocr_crop_texts(rgb_img, [bx1, by1, bx2, by2]) or []
+        joined = "".join(texts).replace(" ", "")
+        has_keyword = any(k and k in joined for k in keywords)
+        if not (has_keyword or red_px >= min_red):
+            continue
+        cards.append((bx1, by1, bx2, by2))
+    if not cards:
+        return False
+    changed = False
+    for card in cards:
+        bobox = [float(card[0]), float(card[1]), float(card[2]), float(card[3])]
+        if any(not e.get("merged") and e.get("name") in ("redpacket", "redpacket_self")
+               and _overlap_ratio(e["box"], bobox) >= 0.6 for e in entries):
+            continue
+        for entry in entries:
+            if entry.get("malformed") or entry.get("merged"):
+                continue
+            if entry.get("name") not in replaceables:
+                continue
+            area = max(1.0, _box_area(entry["box"]))
+            if _box_overlap_area(entry["box"], bobox) / area >= replace_ov:
+                entry["merged"] = True
+                report["boxes_dropped"] += 1
+                report["items"].append({
+                    "image": "", "class": entry.get("name"),
+                    "before": [float(v) for v in entry["box"]], "after": None,
+                    "flag": False, "error": None, "band": None,
+                    "dropped": True, "reason": "replaced_by_redpacket",
+                })
+                changed = True
+        entries.append({
+            "cls_id": name_to_id[target], "name": target, "box": bobox,
+            "raw": "", "inferred": True,
+        })
+        report["boxes_inferred"] += 1
+        changed = True
+    return changed
+
+
+def validate_misclassified(entries, rule, class_names, rgb_img, report) -> bool:
+    """回退模型直接误判的稀有类：通话记录/语音/直链/腾讯会议缺少对应视觉或 OCR 证据。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    name_to_id = {v: k for k, v in class_names.items()}
+    changed = False
+
+    def _target_for(name: str) -> str:
+        return "bubble_text_self" if str(name).endswith("_self") else "bubble_text"
+
+    def _apply(section, predicate):
+        nonlocal changed
+        if not section or not section.get("enabled", True):
+            return
+        from_names = set(section.get("from") or [])
+        if not from_names:
+            return
+        for entry in entries:
+            if entry.get("malformed") or entry.get("merged"):
+                continue
+            name = entry.get("name")
+            if name not in from_names:
+                continue
+            if predicate(entry, section, name):
+                if _reclassify_entry(entry, _target_for(name), name_to_id, report):
+                    changed = True
+
+    # 通话记录：必须有“通话时长/对方已取消/已拒绝”等 OCR 关键词
+    call_cfg = rule.get("call_record") or {}
+    call_kw = [str(k).replace(" ", "") for k in (call_cfg.get("keywords") or [])]
+
+    def _bad_call(entry, section, name):
+        texts = _ocr_crop_texts(rgb_img, entry["box"])
+        if not texts:
+            return False
+        joined = "".join(texts).replace(" ", "")
+        return not any(k and k in joined for k in call_kw)
+    _apply(call_cfg, _bad_call)
+
+    # 语音气泡：OCR 出成段中文文字说明其实是文字气泡
+    voice_cfg = rule.get("voice") or {}
+    min_cjk = int(voice_cfg.get("min_cjk_chars", 2))
+
+    def _bad_voice(entry, section, name):
+        texts = _ocr_crop_texts(rgb_img, entry["box"])
+        if not texts:
+            return False
+        joined = "".join(texts)
+        cjk = sum(1 for ch in joined if "\u4e00" <= ch <= "\u9fff")
+        return cjk >= min_cjk
+    _apply(voice_cfg, _bad_voice)
+
+    # 直链：框内蓝色链接像素不足
+    direct_cfg = rule.get("direct_link") or {}
+    min_blue = int(direct_cfg.get("min_blue_px", 300))
+
+    def _bad_direct(entry, section, name):
+        import re
+        x1, y1, x2, y2 = entry["box"]
+        ix1, iy1 = max(0, int(round(x1))), max(0, int(round(y1)))
+        ix2, iy2 = min(arr.shape[1], int(round(x2))), min(arr.shape[0], int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            return True
+        sub = arr[iy1:iy2, ix1:ix2]
+        rr, gg, bb = sub[:, :, 0], sub[:, :, 1], sub[:, :, 2]
+        blue = ((bb - rr > 25) & (bb - rr < 90) & (bb - gg > 12) & (bb - gg < 65)
+                & (bb > 100) & (rr < 140))
+        if int(blue.sum()) < min_blue:
+            return True
+        texts = _ocr_crop_texts(rgb_img, entry["box"])
+        if not texts:
+            return False
+        joined = "".join(texts)
+        if re.search(r"(?i)(https?://|www\.|[a-z0-9-]+\.(com|cn|net|org|io|me|top|tv|cc)\b)", joined):
+            return False
+        return True
+    _apply(direct_cfg, _bad_direct)
+
+    # 腾讯会议卡片：OCR 无“腾讯会议/meeting.tencent.com”关键词
+    meeting_cfg = rule.get("tencent_meeting") or {}
+    meeting_kw = [str(k).replace(" ", "") for k in (meeting_cfg.get("keywords") or [])]
+
+    def _bad_meeting(entry, section, name):
+        texts = _ocr_crop_texts(rgb_img, entry["box"])
+        if not texts:
+            return False
+        joined = "".join(texts).replace(" ", "")
+        return not any(k and k in joined for k in meeting_kw)
+    _apply(meeting_cfg, _bad_meeting)
+    return changed
+
+
+def classify_sticker_texts(entries, rule, class_names, rgb_img, report) -> bool:
+    """白色文字气泡被模型误判成 sticker：白底 + 深色文字像素 + 几乎无彩色 → bubble_text(_self)。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    from_names = set(rule.get("from") or [])
+    name_to_id = {v: k for k, v in class_names.items()}
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged") or entry.get("reclassified"):
+            continue
+        name = entry.get("name")
+        if name not in from_names:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        ix1, iy1 = max(0, int(round(x1))), max(0, int(round(y1)))
+        ix2, iy2 = min(arr.shape[1], int(round(x2))), min(arr.shape[0], int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        sub = arr[iy1:iy2, ix1:ix2]
+        luma = sub.mean(axis=2)
+        sat = sub.max(axis=2) - sub.min(axis=2)
+        white_frac = float((sub.min(axis=2) > 225).mean())
+        colored_frac = float((sat > 40).mean())
+        dark_frac = float((luma < 120).mean())
+        if white_frac < float(rule.get("min_white_frac", 0.7)):
+            continue
+        if colored_frac > float(rule.get("max_colored_frac", 0.02)):
+            continue
+        if not (float(rule.get("min_dark_frac", 0.005)) <= dark_frac <= float(rule.get("max_dark_frac", 0.15))):
+            continue
+        target = "bubble_text_self" if str(name).endswith("_self") else "bubble_text"
+        if _reclassify_entry(entry, target, name_to_id, report):
+            changed = True
+    return changed
+
+
+def classify_card_like_images(entries, rule, class_names, rgb_img, report, templates) -> bool:
+    """bubble_image/file_card 等卡片外观按模板改判 link_card / file_card / group_invite_card。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    gray = np.asarray(rgb_img.convert("L")).astype(np.float32)
+    name_to_id = {v: k for k, v in class_names.items()}
+    from_names = set(rule.get("from") or [])
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged") or entry.get("reclassified"):
+            continue
+        name = entry.get("name")
+        if name not in from_names:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        ix1, iy1 = max(0, int(round(x1))), max(0, int(round(y1)))
+        ix2, iy2 = min(arr.shape[1], int(round(x2))), min(arr.shape[0], int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        sub = arr[iy1:iy2, ix1:ix2]
+        sg = gray[iy1:iy2, ix1:ix2]
+        target = None
+        # 链接卡片：左下角链接图标（优先于文件模板，文章卡片常被误判为 file_card）
+        if templates.get("link"):
+            rx1 = ix1 + 5; rx2 = min(ix2, ix1 + 350)
+            ry1 = max(iy1, iy2 - 160); ry2 = iy2 - 5
+            if rx2 > rx1 and ry2 > ry1:
+                score = _template_max(gray[ry1:ry2, rx1:rx2], templates["link"][0])
+                if score is not None and score >= 0.6:
+                    target = "link_card"
+        if target is None and templates.get("file"):
+            best = max((v for v in (_template_max(sg, t) for t in templates["file"]) if v is not None),
+                       default=None)
+            if best is not None and best >= 0.55:
+                target = "file_card"
+        if target is None:
+            continue
+        target_name = target + ("_self" if str(name).endswith("_self") else "")
+        if target_name == name:
+            continue
+        if _reclassify_entry(entry, target_name, name_to_id, report):
+            changed = True
+    return changed
 
 
 def classify_group_announcements(entries, rule, class_names, rgb_img, report) -> bool:
@@ -985,7 +1318,18 @@ def classify_cards(entries, rule, class_names, rgb_img, report, templates) -> bo
         target = None
         meeting = rule.get("meeting") or {}
         if meeting and blue_count >= int(meeting.get("min_blue_px", 1000)) and h >= int(meeting.get("min_height", 500)):
-            target = meeting.get("to", "tencent_meeting_card")
+            keywords = [str(k).replace(" ", "") for k in (meeting.get("require_keywords") or [])]
+            if keywords:
+                texts = _ocr_crop_texts(rgb_img, entry["box"]) or []
+                joined = "".join(texts).replace(" ", "")
+                if any(k and k in joined for k in keywords):
+                    target = meeting.get("to", "tencent_meeting_card")
+                else:
+                    # 蓝色长文本误含 card_share：有 URL → direct_link，否则 bubble_text
+                    joined_low = joined.lower()
+                    target = "direct_link" if ("http" in joined_low or "://" in joined_low) else "bubble_text"
+            else:
+                target = meeting.get("to", "tencent_meeting_card")
         link = rule.get("link") or {}
         if target is None and link and templates.get("link"):
             left = int(link.get("region_left", 350))
@@ -1490,8 +1834,10 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         "items": [],
     }
     card_cls_rule = rules.get("classify_card") or {}
+    image_cards_cfg = rules.get("classify_image_cards") or {}
     card_templates: dict = {}
-    if card_cls_rule and card_cls_rule.get("enabled", True):
+    if ((card_cls_rule and card_cls_rule.get("enabled", True))
+            or (image_cards_cfg and image_cards_cfg.get("enabled", True))):
         try:
             import numpy as np
             for section in ("link", "file", "group_invite"):
@@ -1595,9 +1941,19 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         shot_rule = rules.get("classify_screenshot_bubble") or {}
         voice_text_rule = rules.get("classify_voice_text") or {}
         sticker_rule = rules.get("classify_sticker_bubble") or {}
+        sticker_text_rule = rules.get("classify_sticker_text") or {}
         banner_rule = rules.get("classify_notification_banner") or {}
         img_infer_rule = rules.get("infer_image_bubble") or {}
+        filter_ga_rule = rules.get("filter_group_announcement") or {}
+        redpacket_rule = rules.get("classify_redpacket") or {}
+        validate_cls_rule = rules.get("validate_classes") or {}
+        image_cards_rule = rules.get("classify_image_cards") or {}
         extra_rgb = (bool(img_infer_rule) and bool(img_infer_rule.get("enabled", True))) or (
+            bool(sticker_text_rule) and bool(sticker_text_rule.get("enabled", True))) or (
+            bool(filter_ga_rule) and bool(filter_ga_rule.get("enabled", True))) or (
+            bool(redpacket_rule) and bool(redpacket_rule.get("enabled", True))) or (
+            bool(validate_cls_rule) and bool(validate_cls_rule.get("enabled", True))) or (
+            bool(image_cards_rule) and bool(image_cards_rule.get("enabled", True))) or (
             bool(voice_text_rule) and bool(voice_text_rule.get("enabled", True))) or (
             bool(transfer_rule_img) and bool(transfer_rule_img.get("enabled", True))) or (
             bool(ga_infer_rule) and bool(ga_infer_rule.get("enabled", True))) or (
@@ -1628,9 +1984,15 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             template=wecom_template)
         spam_rule = rules.get("spam_filter") or {}
         spammed = apply_spam_filter(entries, spam_rule, img_path.name, report, rgb_img=rgb_img) if spam_rule else False
+        ga_filtered = filter_group_announcements(
+            entries, filter_ga_rule, class_names, rgb_img, report, img_path.name)
+        redpackets = classify_redpackets(
+            entries, redpacket_rule, class_names, rgb_img, report)
         reclassified = classify_by_color(entries, classify_rule, class_names, rgb_img, report)
         reclassified = classify_cards(entries, card_cls_rule, class_names, rgb_img, report,
                                       card_templates) or reclassified
+        reclassified = classify_card_like_images(
+            entries, image_cards_rule, class_names, rgb_img, report, card_templates) or reclassified
         reclassified = classify_transfer_cards(
             entries, transfer_rule_img, class_names, rgb_img, report,
             templates=transfer_templates) or reclassified
@@ -1642,9 +2004,12 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         banner_rule = rules.get("classify_notification_banner") or {}
         reclassified = classify_notification_banners(entries, banner_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_sticker_bubbles(entries, sticker_rule, class_names, rgb_img, report) or reclassified
+        reclassified = classify_sticker_texts(entries, sticker_text_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_screenshot_bubbles(entries, shot_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_videos(entries, video_rule_img, class_names, rgb_img, report,
                                        video_template) or reclassified
+        validated = validate_misclassified(
+            entries, validate_cls_rule, class_names, rgb_img, report)
         sides_fixed = fix_card_sides(entries, rules.get("fix_card_sides") or {}, class_names, report)
         merged = merge_row_boxes(entries, row_rules, img_path.name, report, gray_img=gray_img)
         inferred = infer_missing_name_labels(
@@ -1652,7 +2017,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         sys_inferred = infer_system_notifications(entries, sys_rule, class_names, rgb_img, report, img_path.name)
         records = []  # str（原样保留的行）或 box record dict
         changed = (spammed or reclassified or merged or inferred or sys_inferred
-                   or ga_inferred or wecom_inferred or sides_fixed)
+                   or ga_inferred or wecom_inferred or sides_fixed
+                   or ga_filtered or validated or redpackets)
         # 存在群公告条时，内容上边界下移到群公告条下方（标题栏分隔线随之下移）
         eff_boundary_rule = boundary_rule
         if (boundary_rule and boundary_rule.get("enabled", True)
@@ -1774,6 +2140,15 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             box_records, img_infer_rule, class_names, rgb_img, W, H,
             eff_boundary_rule, report, img_path.name)
         if img_inferred_records:
+            # 自动补出的 bubble_image 可能是文件卡片/文章链接卡片，再做一次模板细分
+            classify_card_like_images(
+                img_inferred_records, image_cards_rule, class_names, rgb_img,
+                report, card_templates)
+            for rec in img_inferred_records:
+                rx1, ry1, rx2, ry2 = rec["box"]
+                rec["out_line"] = (
+                    f"{rec['cls_id']} {(rx1 + rx2) / 2 / W:.6f} {(ry1 + ry2) / 2 / H:.6f} "
+                    f"{(rx2 - rx1) / W:.6f} {(ry2 - ry1) / H:.6f}")
             box_records.extend(img_inferred_records)
             records.extend(img_inferred_records)
             changed = True

@@ -139,6 +139,65 @@ infer_system_notification:
   pad_x: 8
   pad_y: 6
 
+filter_group_announcement:
+  # 群公告条必须有黄色喇叭图标 + 白底；单聊顶部链接/文件卡片被模型误判成群公告时丢弃
+  enabled: true
+  box: [17, 292, 1091, 432]
+  yellow_min_px: 300
+  min_white_frac: 0.6
+
+classify_redpacket:
+  # 橙底红包卡片（含自定义封面尺寸不定）：按大面积橙色区域 + 红包文字/红色信封图标识别
+  enabled: true
+  orange_min_r: 200
+  orange_min_g: 90
+  orange_max_g: 205
+  orange_max_b: 120
+  min_orange_frac: 0.35
+  min_width: 450
+  min_height: 130
+  min_area: 40000
+  min_red_px: 500
+  keywords: [红包, 恭喜发财, 大吉大利, 领取红包]
+  replace_classes: [bubble_image, bubble_image_self, bubble_video, bubble_video_self,
+                    bubble_quote, bubble_quote_self, bubble_text, bubble_text_self,
+                    card_share, card_share_self, link_card, link_card_self,
+                    file_card, file_card_self, name_label, sticker, sticker_self]
+  replace_overlap: 0.5
+
+classify_sticker_text:
+  # 白色文字气泡被模型误判成 sticker（表情）：白底 + 深色文字像素 + 几乎无彩色
+  enabled: true
+  from: [sticker, sticker_self]
+  min_white_frac: 0.7
+  max_colored_frac: 0.02
+  min_dark_frac: 0.005
+  max_dark_frac: 0.15
+
+validate_classes:
+  # 模型直接误判的稀有类按视觉/OCR 证据回退成普通气泡
+  call_record:
+    enabled: true
+    from: [call_record, call_record_self]
+    keywords: [通话, 时长, 取消, 拒绝, 未接听, 已接听, 忙线, 无应答]
+  voice:
+    enabled: true
+    from: [bubble_voice, bubble_voice_self]
+    min_cjk_chars: 2
+  direct_link:
+    enabled: true
+    from: [direct_link, direct_link_self]
+    min_blue_px: 300
+  tencent_meeting:
+    enabled: true
+    from: [tencent_meeting_card, tencent_meeting_card_self]
+    keywords: [腾讯会议, meeting.tencent.com]
+
+classify_image_cards:
+  # 模型把文件/文章卡片识别成 bubble_image 或 file_card 时，按模板改为 file_card / link_card
+  enabled: true
+  from: [bubble_image, bubble_image_self, file_card, file_card_self]
+
 classify_group_announcement:
   # 标题栏下方群公告条（左侧黄色喇叭图标）误标成 bubble_text 时纠正
   enabled: true
@@ -252,6 +311,8 @@ classify_card:
   meeting:
     min_blue_px: 1000
     min_height: 500
+    # 需 OCR 到会议关键字才算腾讯会议卡片；否则长链接文本回退 direct_link/bubble_text
+    require_keywords: [腾讯会议, meeting.tencent.com]
     to: tencent_meeting_card
   link:
     template: layout_assets/link_icon_36.png

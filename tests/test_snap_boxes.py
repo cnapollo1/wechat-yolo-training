@@ -1293,5 +1293,240 @@ class BandDropTests(unittest.TestCase):
             self.assertTrue(any(l.startswith("1 ") for l in lines))
 
 
+class RuleFixTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.images = root / "images"
+        self.labels = root / "labels"
+        self.images.mkdir()
+        self.labels.mkdir()
+
+    def _yline(self, cls, x1, y1, x2, y2, w=1126, h=2436):
+        return f"{cls} {(x1+x2)/2/w:.6f} {(y1+y2)/2/h:.6f} {(x2-x1)/w:.6f} {(y2-y1)/h:.6f}"
+
+    def _run(self, img, name, lines, rules, names, patch_ocr=None, apply=True):
+        img.save(self.images / f"{name}.png")
+        (self.labels / f"{name}.txt").write_text("\n".join(lines) + "\n")
+        base = {"resolution": [1126, 2436], "classes": {}, "bands": {}}
+        base.update(rules)
+        if patch_ocr is not None:
+            from unittest.mock import patch
+            with patch.object(snap_boxes, "_ocr_crop_texts", return_value=patch_ocr):
+                rep = snap_boxes.process_labels(self.images, self.labels, base, names, apply=apply)
+        else:
+            rep = snap_boxes.process_labels(self.images, self.labels, base, names, apply=apply)
+        out = [l.split() for l in (self.labels / f"{name}.txt").read_text().splitlines()]
+        return rep, out
+
+    def test_filter_group_announcement_without_yellow_icon(self):
+        from PIL import ImageDraw
+        names = {19: "group_announcement"}
+        rules = {"filter_group_announcement": {
+            "enabled": True, "box": [17, 292, 1091, 432],
+            "yellow_min_px": 300, "min_white_frac": 0.6}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img).rectangle([17, 292, 1091, 432], fill=(255, 255, 255))
+        rep, out = self._run(img, "ga_bad",
+                             [self._yline(19, 17, 292, 1091, 432)], rules, names)
+        self.assertEqual([int(p[0]) for p in out], [])
+        self.assertEqual(rep["boxes_dropped"], 1)
+        # 有黄色喇叭图标时保留
+        img2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img2)
+        d.rectangle([17, 292, 1091, 432], fill=(255, 255, 255))
+        d.rectangle([60, 330, 130, 400], fill=(255, 180, 0))
+        rep2, out2 = self._run(img2, "ga_ok",
+                               [self._yline(19, 17, 292, 1091, 432)], rules, names)
+        self.assertEqual(len(out2), 1)
+        self.assertEqual(int(out2[0][0]), 19)
+
+    def test_classify_redpacket_replaces_overlapping_and_fixes_side(self):
+        from PIL import ImageDraw
+        names = {2: "bubble_image", 3: "bubble_video", 13: "name_label",
+                 8: "redpacket", 26: "redpacket_self", 17: "avatar_self"}
+        rules = {
+            "classes": {"avatar_self": {"x1": 958, "x2": 1087, "height": 130}},
+            "classify_redpacket": {
+                "enabled": True, "orange_min_r": 200, "orange_min_g": 90,
+                "orange_max_g": 205, "orange_max_b": 120, "min_orange_frac": 0.35,
+                "min_width": 450, "min_height": 130, "min_area": 40000,
+                "min_red_px": 500, "keywords": ["红包", "领取红包", "恭喜发财"],
+                "replace_classes": ["bubble_video", "bubble_image_self", "name_label"],
+                "replace_overlap": 0.5},
+            "fix_card_sides": {"enabled": True, "classes": ["redpacket"], "min_y_overlap": 20},
+        }
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([186, 537, 903, 795], fill=(250, 160, 70))   # 橙底红包卡片
+        d.rectangle([240, 570, 330, 700], fill=(200, 40, 30))    # 红色信封图标
+        d.rectangle([958, 540, 1087, 670], fill=(120, 170, 200)) # 自己的头像（右侧）
+        lines = [self._yline(3, 186, 537, 903, 795),
+                 self._yline(13, 198, 545, 900, 615),
+                 self._yline(17, 958, 540, 1087, 670)]
+        rep, out = self._run(img, "rp", lines, rules, names,
+                             patch_ocr=["恭喜发财，大吉大利", "领取红包"])
+        classes = [int(p[0]) for p in out]
+        self.assertIn(26, classes)  # 右侧头像 → redpacket_self
+        self.assertNotIn(3, classes)
+        self.assertNotIn(13, classes)
+        rp = [p for p in out if int(p[0]) == 26][0]
+        xc, yc, w, h = map(float, rp[1:])
+        self.assertAlmostEqual((xc - w / 2) * 1126, 186, delta=3)
+        self.assertAlmostEqual((xc + w / 2) * 1126, 903, delta=3)
+
+    def test_sticker_white_text_becomes_bubble_text(self):
+        from PIL import ImageDraw
+        names = {0: "bubble_text", 16: "sticker"}
+        rules = {"classify_sticker_text": {
+            "enabled": True, "from": ["sticker", "sticker_self"],
+            "min_white_frac": 0.7, "max_colored_frac": 0.02,
+            "min_dark_frac": 0.005, "max_dark_frac": 0.15}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([187, 354, 333, 485], fill=(255, 255, 255))
+        d.rectangle([240, 400, 285, 440], fill=(20, 20, 20))
+        rep, out = self._run(img, "txt", [self._yline(16, 187, 354, 333, 485)], rules, names)
+        self.assertEqual([int(p[0]) for p in out], [0])
+        # 彩色表情保持 sticker
+        img2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d2 = ImageDraw.Draw(img2)
+        d2.rectangle([187, 354, 333, 485], fill=(255, 255, 255))
+        d2.rectangle([220, 380, 300, 460], fill=(240, 140, 30))
+        rep2, out2 = self._run(img2, "emo", [self._yline(16, 187, 354, 333, 485)], rules, names)
+        self.assertEqual([int(p[0]) for p in out2], [16])
+
+    def test_validate_misclassified_rare_classes(self):
+        from PIL import ImageDraw
+        names = {0: "bubble_text", 1: "bubble_text_self", 9: "call_record",
+                 10: "call_record_self", 3: "bubble_voice", 21: "bubble_voice_self",
+                 33: "direct_link", 34: "direct_link_self",
+                 39: "tencent_meeting_card", 40: "tencent_meeting_card_self"}
+        rules = {"validate_classes": {
+            "call_record": {"enabled": True, "from": ["call_record", "call_record_self"],
+                            "keywords": ["通话", "时长", "取消", "拒绝"]},
+            "voice": {"enabled": True, "from": ["bubble_voice", "bubble_voice_self"],
+                      "min_cjk_chars": 2},
+            "direct_link": {"enabled": True, "from": ["direct_link", "direct_link_self"],
+                            "min_blue_px": 300},
+            "tencent_meeting": {"enabled": True,
+                                "from": ["tencent_meeting_card", "tencent_meeting_card_self"],
+                                "keywords": ["腾讯会议", "meeting.tencent.com"]},
+        }}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([190, 1000, 930, 1260], fill=(150, 220, 150))
+        # 数字文本误判 call_record_self → bubble_text_self
+        _, out = self._run(img, "cr_bad",
+                           [self._yline(10, 190, 1000, 930, 1260)], rules, names,
+                           patch_ocr=["3299559566031000166"])
+        self.assertEqual([int(p[0]) for p in out], [1])
+        # 有效通话记录保留
+        _, out = self._run(img, "cr_ok",
+                           [self._yline(10, 190, 1000, 930, 1260)], rules, names,
+                           patch_ocr=["通话时长", "00:24"])
+        self.assertEqual([int(p[0]) for p in out], [10])
+        # 中文文字误判语音 → 文字气泡
+        _, out = self._run(img, "voice_bad",
+                           [self._yline(21, 190, 1000, 930, 1260)], rules, names,
+                           patch_ocr=["再发", "谢谢"])
+        self.assertEqual([int(p[0]) for p in out], [1])
+        # 语音时长保留
+        _, out = self._run(img, "voice_ok",
+                           [self._yline(21, 190, 1000, 930, 1260)], rules, names,
+                           patch_ocr=["20°"])
+        self.assertEqual([int(p[0]) for p in out], [21])
+        # 无蓝色链接像素的 direct_link_self → 文字气泡
+        _, out = self._run(img, "dl_bad",
+                           [self._yline(34, 190, 1000, 930, 1260)], rules, names)
+        self.assertEqual([int(p[0]) for p in out], [1])
+        # 有足够蓝色链接像素且 OCR 到 URL 的直链保留
+        img_blue = img.copy(); ImageDraw.Draw(img_blue).rectangle([200, 1030, 900, 1100], fill=(90, 110, 170))
+        _, out = self._run(img_blue, "dl_ok",
+                           [self._yline(34, 190, 1000, 930, 1260)], rules, names,
+                           patch_ocr=["https://example.com/path"])
+        self.assertEqual([int(p[0]) for p in out], [34])
+        # 蓝色像素足够但 OCR 只是数字（非链接）→ 文字气泡
+        _, out = self._run(img_blue, "dl_digits",
+                           [self._yline(34, 190, 1000, 930, 1260)], rules, names,
+                           patch_ocr=["3299559566031000166"])
+        self.assertEqual([int(p[0]) for p in out], [1])
+        # 无腾讯会议关键词的长文本 → 文字气泡
+        _, out = self._run(img, "tm_bad",
+                           [self._yline(39, 190, 1000, 930, 1260)], rules, names,
+                           patch_ocr=["一分钟快速学会吉他", "https://www.bilibili.com/video/BV1"])
+        self.assertEqual([int(p[0]) for p in out], [0])
+        _, out = self._run(img, "tm_ok",
+                           [self._yline(39, 190, 1000, 930, 1260)], rules, names,
+                           patch_ocr=["腾讯会议", "邀请你参加会议"])
+        self.assertEqual([int(p[0]) for p in out], [39])
+
+    def test_classify_card_meeting_requires_keyword(self):
+        from PIL import ImageDraw
+        names = {7: "card_share", 33: "direct_link", 0: "bubble_text",
+                 39: "tencent_meeting_card"}
+        rules = {"classify_card": {
+            "enabled": True,
+            "meeting": {"min_blue_px": 1000, "min_height": 500,
+                        "to": "tencent_meeting_card",
+                        "require_keywords": ["腾讯会议", "meeting.tencent.com"]},
+            "link": {"template": str(ROOT / "layout_assets" / "link_icon_36.png"),
+                     "min_ncc": 0.6, "region_left": 350, "region_bottom": 160},
+            "file": {"templates": [str(ROOT / "layout_assets" / "file_icon_excel.png")],
+                     "min_ncc": 0.55},
+            "group_invite": {"templates": [str(ROOT / "layout_assets" / "group_invite_icon.png")],
+                             "min_ncc": 0.55},
+            "plain_text": {"max_colored_px": 100, "max_blue_px": 100,
+                           "min_height": 400, "to": "bubble_text"}}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img).rectangle([190, 1357, 993, 2104], fill=(245, 245, 245))
+        ImageDraw.Draw(img).rectangle([250, 1450, 920, 1500], fill=(90, 110, 170))
+        line = [self._yline(7, 190, 1357, 993, 2104)]
+        _, out = self._run(img, "tm_bad", line, rules, names,
+                           patch_ocr=["一分钟学会吉他", "https://www.bilibili.com/video/BV1"])
+        self.assertEqual([int(p[0]) for p in out], [33])
+        _, out = self._run(img, "tm_ok", line, rules, names,
+                           patch_ocr=["腾讯会议", "会议邀请"])
+        self.assertEqual([int(p[0]) for p in out], [39])
+
+    def test_classify_image_cards_file_and_link(self):
+        from PIL import ImageDraw
+        names = {2: "bubble_image", 20: "bubble_image_self",
+                 37: "file_card", 38: "file_card_self",
+                 44: "link_card_self", 43: "link_card"}
+        rules = {
+            "classify_card": {
+                "enabled": False,
+                "link": {"template": str(ROOT / "layout_assets" / "link_icon_36.png"),
+                         "min_ncc": 0.6, "region_left": 350, "region_bottom": 160},
+                "file": {"templates": [str(ROOT / "layout_assets" / "file_icon_excel.png"),
+                                       str(ROOT / "layout_assets" / "file_icon_word.png")],
+                         "min_ncc": 0.55},
+                "group_invite": {"templates": [str(ROOT / "layout_assets" / "group_invite_icon.png")],
+                                 "min_ncc": 0.55}},
+            "classify_image_cards": {
+                "enabled": True,
+                "from": ["bubble_image", "bubble_image_self", "file_card", "file_card_self"]}}
+        # xlsx 文件卡（模型标成 bubble_image）→ file_card
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([186, 1331, 904, 1601], fill=(255, 255, 255))
+        tpl = Image.open(ROOT / "layout_assets" / "file_icon_excel.png").convert("RGB")
+        img.paste(tpl, (740, 1360))
+        _, out = self._run(img, "xlsx",
+                           [self._yline(2, 186, 1331, 904, 1601)], rules, names)
+        self.assertEqual([int(p[0]) for p in out], [37])
+        # 文章链接卡被模型标成 file_card_self → link_card_self
+        img2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d2 = ImageDraw.Draw(img2)
+        d2.rectangle([213, 456, 923, 929], fill=(255, 255, 255))
+        link = Image.open(ROOT / "layout_assets" / "link_icon_36.png").convert("RGB")
+        img2.paste(link, (230, 860))
+        _, out2 = self._run(img2, "link",
+                            [self._yline(38, 213, 456, 923, 929)], rules, names)
+        self.assertEqual([int(p[0]) for p in out2], [44])
+
+
 if __name__ == "__main__":
     unittest.main()
