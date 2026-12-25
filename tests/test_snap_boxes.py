@@ -545,6 +545,11 @@ class BandCliTests(unittest.TestCase):
         self.assertIsNone(snap_boxes.check_band((36.0, 100.0, 162.0, 300.0), bands2))
         self.assertIsNone(snap_boxes.check_band((36.0, 267.0, 162.0, 400.0), bands2))
         self.assertIsNone(snap_boxes.check_band((190.0, 275.0, 800.0, 402.0), bands2))
+        # status 带同样：跨过状态栏/标题栏的框保留
+        bands3 = {"status": {"y_max": 132, "fully_above": True},
+                  "top": {"y_max": 264, "fully_above": True}}
+        self.assertEqual(snap_boxes.check_band((36.0, 10.0, 162.0, 132.0), bands3), "status")
+        self.assertIsNone(snap_boxes.check_band((210.0, 0.0, 989.0, 768.0), bands3))
 
     def test_build_summary(self):
         items = [

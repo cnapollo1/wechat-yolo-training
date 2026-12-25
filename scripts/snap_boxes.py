@@ -1049,8 +1049,13 @@ def check_band(box, bands):
     if not bands:
         return None
     status = bands.get("status") or {}
-    if "y_max" in status and box[1] < float(status["y_max"]):
-        return "status"
+    if "y_max" in status:
+        y_max = float(status["y_max"])
+        if status.get("fully_above"):
+            if box[3] <= y_max:
+                return "status"
+        elif box[1] < y_max:
+            return "status"
     top = bands.get("top") or {}
     if "y_max" in top:
         y_max = float(top["y_max"])
