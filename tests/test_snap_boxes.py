@@ -1387,6 +1387,39 @@ class RuleFixAdditionalTests(unittest.TestCase):
         self.assertAlmostEqual((yc - h / 2) * 2436, 1236, delta=3)
         self.assertAlmostEqual((yc + h / 2) * 2436, 1578, delta=3)
 
+    def test_call_record_from_bubble_text_ocr(self):
+        from PIL import ImageDraw
+        names = {0: "bubble_text", 1: "bubble_text_self", 9: "call_record",
+                 10: "call_record_self"}
+        rules = {"classify_call_record_bubble": {
+            "enabled": True, "from": ["bubble_text", "bubble_text_self"],
+            "keywords": ["通话时长", "取消", "拒绝", "未接听"],
+            "min_height": 110, "max_height": 160}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img).rectangle([566, 1977, 930, 2106], fill=(150, 230, 150))
+        _, out = self._run(img, "crb", [self._yline(1, 566, 1977, 930, 2106)],
+                           rules, names, patches={"_ocr_crop_texts": ["取消"]})
+        self.assertEqual([int(p[0]) for p in out], [10])
+        # 普通文字不误判
+        _, out2 = self._run(img, "txt", [self._yline(1, 566, 1977, 930, 2106)],
+                            rules, names, patches={"_ocr_crop_texts": ["好的"]})
+        self.assertEqual([int(p[0]) for p in out2], [1])
+
+    def test_video_duration_fallback_without_play_template_match(self):
+        from PIL import ImageDraw
+        names = {20: "bubble_image_self", 22: "bubble_video_self"}
+        rules = {"classify_video": {
+            "enabled": True,
+            "template": str(ROOT / "layout_assets" / "video_play_icon.png"),
+            "white_threshold": 225, "min_ncc": 0.99,
+            "duration_regex": "(?<!\\d)\\d{1,2}:\\d{2}(?!\\d)",
+            "from": ["bubble_image", "bubble_image_self"]}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img).rectangle([365, 664, 926, 975], fill=(160, 150, 140))
+        _, out = self._run(img, "vid", [self._yline(20, 365, 664, 926, 975)],
+                           rules, names, patches={"_ocr_crop_texts": ["0:56"]})
+        self.assertEqual([int(p[0]) for p in out], [22])
+
     def test_filter_blank_avatar(self):
         from PIL import ImageDraw
         names = {12: "avatar_other"}

@@ -533,6 +533,37 @@ def classify_redpackets(entries, rule, class_names, rgb_img, report) -> bool:
     return changed
 
 
+def classify_call_record_bubbles(entries, rule, class_names, rgb_img, report) -> bool:
+    """普通文字气泡里出现“已取消/通话时长…”等短通话记录 → call_record(_self)。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    from_names = set(rule.get("from") or [])
+    keywords = [str(k) for k in (rule.get("keywords") or [])]
+    min_h = float(rule.get("min_height", 110)); max_h = float(rule.get("max_height", 160))
+    name_to_id = {v: k for k, v in class_names.items()}
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged"):
+            continue
+        name = entry.get("name")
+        if name not in from_names:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        h = y2 - y1
+        if h < min_h or h > max_h:
+            continue
+        texts = _ocr_crop_texts(rgb_img, entry["box"])
+        if not texts:
+            continue
+        joined = "".join(texts).replace(" ", "")
+        if not any(k in joined for k in keywords):
+            continue
+        target = "call_record_self" if str(name).endswith("_self") else "call_record"
+        if _reclassify_entry(entry, target, name_to_id, report):
+            changed = True
+    return changed
+
+
 def validate_misclassified(entries, rule, class_names, rgb_img, report) -> bool:
     """回退模型直接误判的稀有类：通话记录/语音/直链/腾讯会议缺少对应视觉或 OCR 证据。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -1541,7 +1572,16 @@ def classify_videos(entries, rule, class_names, rgb_img, report, template) -> bo
             continue
         mask = (arr[iy1:iy2, ix1:ix2].min(axis=2) > white_th).astype(np.float32)
         score = _template_max(mask, template)
-        if score is None or score < min_ncc:
+        has_play = score is not None and score >= min_ncc
+        if not has_play:
+            # 白底/明亮缩略图模板匹配分数会偏低，右下角时长（如 0:56）也可佐证视频
+            pattern = rule.get("duration_regex")
+            if pattern:
+                import re as _re
+                texts = _ocr_crop_texts(rgb_img, entry["box"])
+                joined = "".join(texts).replace(" ", "") if texts else ""
+                has_play = bool(joined and _re.search(pattern, joined))
+        if not has_play:
             continue
         target = "bubble_video_self" if str(name).endswith("_self") else "bubble_video"
         new_id = name_to_id.get(target)
@@ -2224,6 +2264,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         invite_rule = rules.get("infer_group_invite_card") or {}
         clipped_ts_rule = rules.get("classify_clipped_timestamp") or {}
         avatar_filter_rule = rules.get("filter_avatar") or {}
+        call_bubble_rule = rules.get("classify_call_record_bubble") or {}
         extra_rgb = (bool(img_infer_rule) and bool(img_infer_rule.get("enabled", True))) or (
             bool(sticker_text_rule) and bool(sticker_text_rule.get("enabled", True))) or (
             bool(filter_ga_rule) and bool(filter_ga_rule.get("enabled", True))) or (
@@ -2234,6 +2275,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             bool(invite_rule) and bool(invite_rule.get("enabled", True))) or (
             bool(clipped_ts_rule) and bool(clipped_ts_rule.get("enabled", True))) or (
             bool(avatar_filter_rule) and bool(avatar_filter_rule.get("enabled", True))) or (
+            bool(call_bubble_rule) and bool(call_bubble_rule.get("enabled", True))) or (
             bool(voice_text_rule) and bool(voice_text_rule.get("enabled", True))) or (
             bool(transfer_rule_img) and bool(transfer_rule_img.get("enabled", True))) or (
             bool(ga_infer_rule) and bool(ga_infer_rule.get("enabled", True))) or (
@@ -2286,6 +2328,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         reclassified = classify_sticker_bubbles(entries, sticker_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_sticker_texts(entries, sticker_text_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_namecards(entries, namecard_rule, class_names, rgb_img, report) or reclassified
+        reclassified = classify_call_record_bubbles(entries, call_bubble_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_screenshot_bubbles(entries, shot_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_videos(entries, video_rule_img, class_names, rgb_img, report,
                                        video_template) or reclassified
