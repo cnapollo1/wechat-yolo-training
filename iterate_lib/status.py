@@ -40,13 +40,17 @@ def status_report(root: Path = ROOT) -> dict:
         "rejected": len(st.get("rejected", [])),
     }
 
-    train_imgs = dataset.list_images(root / cfg["train_images"])
-    val_imgs = dataset.list_images(root / cfg["val_images"])
+    data_cfg = cfg.get("data") or {}
+    train_imgs = dataset.list_images_for_config(root / cfg["train_images"], data_cfg)
+    val_imgs = dataset.list_images_for_config(root / cfg["val_images"], data_cfg)
     names = config.load_class_names(root / cfg["dataset_yaml"])
     class_boxes: dict[str, int] = {}
     labels_dir = root / cfg["train_labels"]
     if labels_dir.exists():
-        for f in labels_dir.glob("*.txt"):
+        for img in train_imgs:
+            f = labels_dir / f"{img.stem}.txt"
+            if not f.exists():
+                continue
             try:
                 text = f.read_text(encoding="utf-8")
             except OSError:
@@ -79,6 +83,7 @@ def status_report(root: Path = ROOT) -> dict:
         "rounds": rounds,
         "next": next_steps,
         "pool": pool,
-        "dataset": {"train": len(train_imgs), "val": len(val_imgs), "class_boxes": class_boxes},
+        "dataset": {"train": len(train_imgs), "val": len(val_imgs),
+                    "only_ios": bool(data_cfg.get("only_ios")), "class_boxes": class_boxes},
         "eval_history": eval_history,
     }

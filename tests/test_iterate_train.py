@@ -49,6 +49,40 @@ class TrainTests(unittest.TestCase):
         self.assertEqual(cur["mAP50"], 0.7)
         self.assertEqual(m["train"]["rollback_suggested"], False)
 
+    def test_only_ios_filters_android_images(self):
+        from PIL import Image
+        Image.new("RGB", (1126, 2436), (240, 240, 240)).save(
+            self.root / "dataset/images/train/00006_train_new.png")
+        Image.new("RGB", (953, 1819), (240, 240, 240)).save(
+            self.root / "dataset/images/train/android_old.png")
+        Image.new("RGB", (1126, 2436), (240, 240, 240)).save(
+            self.root / "dataset/images/val/ios_val.png")
+        (self.root / "iterate.yaml").write_text(
+            "current_model: weights.pt\ndata: {only_ios: true, ios_resolution: [1126, 2436]}\n"
+            "train: {epochs: 40, imgsz: 896, replay: 10}\n")
+        cfg = train_mod.load_cfg(self.root)
+        m = manifest.load_manifest(self.root, 1)
+        files = train_mod.build_round_train_list(self.root, cfg, m, replay_count=10)
+        names = [Path(p).name for p in files]
+        self.assertIn("00006_train_new.png", names)
+        self.assertFalse(any("android" in n for n in names))
+        calls = {}
+        def fake_trainer(weights, data_yaml, args):
+            calls["data_yaml"] = data_yaml
+            return {"mAP50": 0.7, "mAP50_95": 0.5, "weights": str(self.root / "new.pt")}
+        train_mod.train_round(self.root, 1, trainer=fake_trainer)
+        val_list = (self.root / "rounds" / "round-01" / "val_list.txt").read_text()
+        self.assertIn("ios_val.png", val_list)
+        self.assertNotIn("android", val_list)
+
+    def test_only_ios_requires_ios_val(self):
+        (self.root / "dataset/images/val/android_val.png").write_bytes(b"x")
+        (self.root / "iterate.yaml").write_text(
+            "current_model: weights.pt\ndata: {only_ios: true, ios_resolution: [1126, 2436]}\n"
+            "train: {epochs: 1, imgsz: 896, replay: 1}\n")
+        with self.assertRaises(ValueError):
+            train_mod.train_round(self.root, 1, trainer=lambda *a: {})
+
     def test_missing_weights_raises(self):
         (self.root / "weights.pt").unlink()
         with self.assertRaises(FileNotFoundError):

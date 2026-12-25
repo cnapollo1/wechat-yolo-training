@@ -19,12 +19,14 @@ def load_cfg(root: Path) -> dict:
 
 
 def build_round_train_list(root: Path, cfg: dict, m: dict, replay_count: int = 30) -> list[Path]:
-    """本轮新图（merge.files）+ 从 dataset train 其它图抽样回放。"""
+    """本轮新图（merge.files）+ 从 dataset train 其它图抽样回放；按 data 规则过滤（默认仅 iPhone）。"""
     train_dir = Path(root) / cfg["train_images"]
+    data_cfg = cfg.get("data") or {}
     new_names = list((m.get("merge") or {}).get("files") or [])
     new_paths = [train_dir / name for name in new_names]
+    new_paths = [p for p in new_paths if p.exists() and dataset.matches_data_rule(p, data_cfg)]
     new_set = {p.name for p in new_paths}
-    others = [p for p in dataset.list_images(train_dir) if p.name not in new_set]
+    others = [p for p in dataset.list_images_for_config(train_dir, data_cfg) if p.name not in new_set]
     rng = random.Random(42)
     replay = rng.sample(others, min(int(replay_count), len(others))) if replay_count else []
     return new_paths + replay
@@ -111,11 +113,20 @@ def train_round(root: Path = ROOT, round_no: int | None = None,
     ep = int(epochs if epochs is not None else tcfg["epochs"])
     sz = int(imgsz if imgsz is not None else tcfg["imgsz"])
 
+    data_cfg = cfg.get("data") or {}
     files = build_round_train_list(root, cfg, m, replay_count=int(tcfg.get("replay", 30)))
+    if not files:
+        raise ValueError("没有符合 data 规则（only_ios）的训练图片")
     rdir = manifest.round_dir(root, round_no)
     rdir.mkdir(parents=True, exist_ok=True)
     train_list = rdir / "train_list.txt"
     train_list.write_text("\n".join(str(p) for p in files) + "\n", encoding="utf-8")
+
+    val_imgs = dataset.list_images_for_config(Path(root) / cfg["val_images"], data_cfg)
+    if data_cfg.get("only_ios") and not val_imgs:
+        raise ValueError("only_ios 规则下没有 iPhone 验证图片（1126×2436），请准备 iPhone val 集或关闭 only_ios")
+    val_list = rdir / "val_list.txt"
+    val_list.write_text("\n".join(str(p) for p in val_imgs) + ("\n" if val_imgs else ""), encoding="utf-8")
 
     names = config.load_class_names(root / cfg["dataset_yaml"])
     data_yaml = rdir / "wechat-round.yaml"
@@ -124,7 +135,7 @@ def train_round(root: Path = ROOT, round_no: int | None = None,
             {
                 "path": str(root),
                 "train": str(train_list),
-                "val": str(root / cfg["val_images"]),
+                "val": str(val_list),
                 "nc": len(names),
                 "names": {int(k): v for k, v in names.items()},
             },

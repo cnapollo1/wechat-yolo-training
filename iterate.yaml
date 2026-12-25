@@ -7,6 +7,11 @@ pool_raw: pool/raw
 rounds_dir: rounds
 current_model: runs/detect/runs/train/wechat-yolo-v12-29imgs/weights/best.pt
 
+data:
+  # 当前只使用 iPhone 截屏（1126×2436）训练/验证，不用安卓截屏
+  only_ios: true
+  ios_resolution: [1126, 2436]
+
 select:
   batch_size: 30
   conf: 0.25

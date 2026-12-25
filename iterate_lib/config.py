@@ -17,6 +17,7 @@ DEFAULTS = {
     "pool_raw": "pool/raw",
     "rounds_dir": "rounds",
     "current_model": "runs/detect/runs/train/wechat-yolo-v12-29imgs/weights/best.pt",
+    "data": {"only_ios": False, "ios_resolution": [1126, 2436]},
     "select": {
         "batch_size": 30,
         "conf": 0.25,
