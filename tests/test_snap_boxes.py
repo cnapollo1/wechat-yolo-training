@@ -880,6 +880,25 @@ class ProcessLabelsTests(unittest.TestCase):
             self.assertEqual(rep["boxes_reclassified"], 0)
             self.assertEqual(int((labels / "m.txt").read_text().split()[0]), 7)
 
+    def test_redpacket_height_ladder_keeps_short_card(self):
+        rules = {"resolution": [1126, 2436],
+                 "classes": {"redpacket": {"x1": 196, "width": 703,
+                                           "height_ladder": [265, 331], "max_height_delta": 30}}}
+        names = {8: "redpacket"}
+        def yline(cls, x1, y1, x2, y2):
+            return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+        self._write("rp", 1126, 2436, [
+            yline(8, 189, 1202, 898, 1465),   # 短卡 h=263 → 应吸附到 265 而非 331
+            yline(8, 194, 335, 900, 671),     # 高卡 h=336 → 应吸附到 331
+        ])
+        snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        boxes = []
+        for l in (self.labels / "rp.txt").read_text().splitlines():
+            q = l.split(); xc, yc, w, h = map(float, q[1:])
+            boxes.append((round((yc - h / 2) * 2436), round((yc + h / 2) * 2436)))
+        self.assertAlmostEqual(boxes[0][1] - boxes[0][0], 265, delta=1)
+        self.assertAlmostEqual(boxes[1][1] - boxes[1][0], 331, delta=1)
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)

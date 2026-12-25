@@ -9,7 +9,7 @@ classes:
   bubble_text:        {x1: 190, height_ladder: [131, 199, 260, 330], max_height_delta: 30}
   bubble_image:       {x1: 193}
   bubble_voice:       {x1: 197, height: 130}
-  redpacket:          {x1: 196, width: 703, height: 331}
+  redpacket:          {x1: 196, width: 703, height_ladder: [265, 331], max_height_delta: 30}
   bubble_text_self:   {x2: 930, height_ladder: [129, 261, 674], max_height_delta: 30}
   bubble_voice_self:  {x2: 931, height: 128}
   group_announcement: {box: [17, 292, 1091, 432]}
