@@ -123,6 +123,24 @@ classify_group_announcement:
   min_overlap: 0.5
   yellow_min_px: 300
 
+classify_notification_banner:
+  # 右上角悬浮白色胶囊（绿色双箭头/文字，如“群公告”“25条新消息”）
+  # 阈值先由安卓旧样本(953x1819)统计得到，iOS 首张正样本采到后再校准
+  enabled: true
+  from: [bubble_text, bubble_text_self, card_share, card_share_self, notification_banner]
+  x2_rel_min: 0.985
+  y1_rel: [0.095, 0.115]
+  y2_rel: [0.145, 0.170]
+  height_rel: [0.048, 0.060]
+  width_rel: [0.19, 0.33]
+  min_aspect: 2.0
+  max_aspect: 3.3
+  min_white_frac: 0.65
+  green_min_frac: 0.04
+  green_max_frac: 0.15
+  max_dark_frac: 0.02
+  to: notification_banner
+
 classify_sticker_bubble:
   # bubble_text 框内几乎没有深色文字（表情包/动图）→ 改判 sticker / sticker_self
   enabled: true

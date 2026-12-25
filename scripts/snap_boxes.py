@@ -408,6 +408,73 @@ def classify_group_announcements(entries, rule, class_names, rgb_img, report) ->
     return changed
 
 
+def classify_notification_banners(entries, rule, class_names, rgb_img, report) -> bool:
+    """右上角白色胶囊 + 绿色文字/双箭头 → notification_banner。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    H, W = arr.shape[0], arr.shape[1]
+    name_to_id = {v: k for k, v in class_names.items()}
+    target_id = name_to_id.get(rule.get("to", "notification_banner"))
+    if target_id is None:
+        return False
+    from_names = set(rule.get("from") or [])
+    y1_lo, y1_hi = [float(v) for v in (rule.get("y1_rel") or [0.095, 0.115])]
+    y2_lo, y2_hi = [float(v) for v in (rule.get("y2_rel") or [0.145, 0.170])]
+    h_lo, h_hi = [float(v) for v in (rule.get("height_rel") or [0.048, 0.060])]
+    w_lo, w_hi = [float(v) for v in (rule.get("width_rel") or [0.19, 0.33])]
+    x2_rel_min = float(rule.get("x2_rel_min", 0.985))
+    min_aspect = float(rule.get("min_aspect", 2.0))
+    max_aspect = float(rule.get("max_aspect", 3.3))
+    min_white = float(rule.get("min_white_frac", 0.65))
+    g_lo = float(rule.get("green_min_frac", 0.04))
+    g_hi = float(rule.get("green_max_frac", 0.15))
+    max_dark = float(rule.get("max_dark_frac", 0.02))
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged") or entry.get("reclassified"):
+            continue
+        name = entry.get("name")
+        if name not in from_names:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        bw = x2 - x1; bh = y2 - y1
+        if bw <= 0 or bh <= 0:
+            continue
+        if x2 / W < x2_rel_min:
+            continue
+        if not (y1_lo <= y1 / H <= y1_hi and y2_lo <= y2 / H <= y2_hi):
+            continue
+        if not (h_lo <= bh / H <= h_hi and w_lo <= bw / W <= w_hi):
+            continue
+        aspect = bw / bh
+        if not (min_aspect <= aspect <= max_aspect):
+            continue
+        ix1 = max(0, int(round(x1))); iy1 = max(0, int(round(y1)))
+        ix2 = min(W, int(round(x2))); iy2 = min(H, int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        sub = arr[iy1:iy2, ix1:ix2]
+        r, g, b = sub[:, :, 0], sub[:, :, 1], sub[:, :, 2]
+        white_frac = float((sub.min(axis=2) > 240).mean())
+        green_frac = float(((g > 130) & (g - r > 40) & (g - b > 20)).mean())
+        dark_frac = float((sub.mean(axis=2) < 100).mean())
+        if white_frac < min_white or not (g_lo <= green_frac <= g_hi) or dark_frac > max_dark:
+            continue
+        if name == rule.get("to", "notification_banner"):
+            continue
+        entry["cls_id"] = target_id
+        entry["name"] = rule.get("to", "notification_banner")
+        entry["reclassified"] = True
+        report["boxes_reclassified"] += 1
+        changed = True
+    return changed
+
+
 def classify_sticker_bubbles(entries, rule, class_names, rgb_img, report) -> bool:
     """bubble_text 框内几乎无深色文字（表情包/动图）→ 改判 sticker / sticker_self。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -1030,7 +1097,9 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         video_rule_img = rules.get("classify_video") or {}
         shot_rule = rules.get("classify_screenshot_bubble") or {}
         sticker_rule = rules.get("classify_sticker_bubble") or {}
+        banner_rule = rules.get("classify_notification_banner") or {}
         extra_rgb = (bool(ga_rule) and bool(ga_rule.get("enabled", True))) or (
+            bool(banner_rule) and bool(banner_rule.get("enabled", True))) or (
             bool(video_rule_img) and bool(video_rule_img.get("enabled", True))) or (
             bool(shot_rule) and bool(shot_rule.get("enabled", True))) or (
             bool(sticker_rule) and bool(sticker_rule.get("enabled", True)))
@@ -1055,6 +1124,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         reclassified = classify_cards(entries, card_cls_rule, class_names, rgb_img, report,
                                       card_templates) or reclassified
         reclassified = classify_group_announcements(entries, ga_rule, class_names, rgb_img, report) or reclassified
+        banner_rule = rules.get("classify_notification_banner") or {}
+        reclassified = classify_notification_banners(entries, banner_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_sticker_bubbles(entries, sticker_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_screenshot_bubbles(entries, shot_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_videos(entries, video_rule_img, class_names, rgb_img, report,

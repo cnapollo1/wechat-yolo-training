@@ -668,6 +668,36 @@ class ProcessLabelsTests(unittest.TestCase):
             self.assertEqual(int((labels / "map.txt").read_text().split()[0]), 35)
             self.assertEqual(int((labels / "xls.txt").read_text().split()[0]), 38)
 
+    def test_classify_notification_banner(self):
+        from PIL import ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"; labels = root / "labels"
+            images.mkdir(); labels.mkdir()
+            names = {0: "bubble_text", 18: "notification_banner"}
+            rules = {"resolution": [1126, 2436], "classes": {},
+                     "classify_notification_banner": {
+                         "enabled": True, "from": ["bubble_text", "notification_banner"],
+                         "x2_rel_min": 0.985, "y1_rel": [0.095, 0.115],
+                         "y2_rel": [0.145, 0.170], "height_rel": [0.048, 0.060],
+                         "width_rel": [0.19, 0.33], "min_aspect": 2.0, "max_aspect": 3.3,
+                         "min_white_frac": 0.65, "green_min_frac": 0.04,
+                         "green_max_frac": 0.15, "max_dark_frac": 0.02,
+                         "to": "notification_banner"}}
+            im = Image.new("RGB", (1126, 2436), (238, 238, 238))
+            d = ImageDraw.Draw(im)
+            # 右上白色胶囊：x 790..1120 y 255..383
+            d.rounded_rectangle([790, 255, 1120, 383], radius=50, fill=(251, 251, 251))
+            # 绿色文字/双箭头块约 4-15%
+            d.rectangle([860, 300, 1080, 320], fill=(81, 207, 143))
+            im.save(images / "nb.png")
+            def yline(cls, x1, y1, x2, y2):
+                return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+            (labels / "nb.txt").write_text(yline(0, 790, 255, 1120, 383) + "\n")
+            rep = snap_boxes.process_labels(images, labels, rules, names, apply=True)
+            self.assertEqual(rep["boxes_reclassified"], 1)
+            self.assertEqual(int((labels / "nb.txt").read_text().split()[0]), 18)
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)
