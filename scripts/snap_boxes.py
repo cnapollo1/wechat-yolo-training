@@ -340,11 +340,12 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
                     "flag": False, "error": None, "band": None,
                     "dropped": True, "reason": "replaced_by_system_notification",
                 })
-    # 清理只含居中灰字的误标 bubble_text（例如 0015 的 [190,828,1071,1158]）
+    # 清理只含居中灰字的误标 bubble_text / bubble_quote（例如 0015 的 [190,828,1071,1158]、
+    # 0053 的「拍了拍」被误判为引用气泡）：这类框内没有白底气泡，属于系统通知
     for e in entries:
         if e.get("malformed") or e.get("merged") or e.get("inferred"):
             continue
-        if e.get("name") not in ("bubble_text", "bubble_text_self"):
+        if e.get("name") not in ("bubble_text", "bubble_text_self", "bubble_quote", "bubble_quote_self"):
             continue
         bx = e["box"]
         if not any(_box_overlap_area(bx, blk) > 0 for blk in added_blocks):

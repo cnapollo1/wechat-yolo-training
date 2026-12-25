@@ -444,6 +444,29 @@ class ProcessLabelsTests(unittest.TestCase):
         # 误标 bubble_text 被删
         self.assertFalse(any(int(p[0]) == 0 for p in out))
 
+    def test_infer_system_notification_replaces_mislabeled_bubble_quote(self):
+        from PIL import ImageDraw
+        rules = {"resolution": [1126, 2436], "classes": {},
+                 "infer_system_notification": {
+                     "enabled": True, "center_x": 563, "center_tolerance": 12,
+                     "y_min": 290, "y_max": 2165, "x_min": 60, "x_max": 1066,
+                     "luma_min": 120, "luma_max": 215, "sat_max": 60,
+                     "min_line_height": 25, "max_line_height": 75, "min_line_px": 150,
+                     "max_dark_frac": 0.03, "bg_min": 226, "bg_max": 246,
+                     "group_gap": 50, "pad_x": 8, "pad_y": 6}}
+        names = {5: "bubble_quote", 11: "system_notification"}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([279, 1857, 842, 1901], fill=(170, 170, 170))  # 居中灰字“拍了拍”
+        self._write("quote", 1126, 2436, ["5 0.489 0.771 0.574 0.0355"])
+        img.save(self.images / "quote.png")
+        rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        self.assertEqual(rep["boxes_system_inferred"], 1)
+        out = [l.split() for l in (self.labels / "quote.txt").read_text().splitlines()]
+        classes = sorted(int(p[0]) for p in out)
+        self.assertEqual(classes, [11])
+        self.assertFalse(any(int(p[0]) == 5 for p in out))
+
     def test_group_announcement_and_video_classification(self):
         from PIL import ImageDraw
         with tempfile.TemporaryDirectory() as tmp:
