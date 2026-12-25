@@ -16,10 +16,12 @@ classes:
   # 时间戳必须水平居中（非居中判定为误检，直接丢弃）
   timestamp:          {center_x: 563, max_center_offset: 20}
 
-  share_code:         {x1: 190}
-  share_code_self:    {x2: 930}
-  direct_link:        {x1: 190}
-  direct_link_self:   {x2: 930}
+  share_code:         {x1: 190, height_ladder: [131, 199, 260, 330], max_height_delta: 30}
+  share_code_self:    {x2: 930, height_ladder: [129, 261, 674], max_height_delta: 30}
+  direct_link:        {x1: 190, height_ladder: [131, 199, 260, 330], max_height_delta: 30}
+  direct_link_self:   {x2: 930, height_ladder: [129, 261, 674], max_height_delta: 30}
+  bubble_video:       {x1: 193}
+  bubble_video_self:  {x2: 930}
 
   # title_bar: box 由 prelabel 按标题文字像素动态生成（不再固定整条）
 
@@ -30,9 +32,32 @@ row_merge:
     min_y_overlap: 0.5
     fit_text_right: true   # 合并后按该行文字像素右边界扩展 x2（长昵称）
 
+spam_filter:
+  # 跨过标题栏的整屏级幻觉框丢弃（保留正常宽度、如顶部裁切卡片 0020）
+  cross_title:
+    enabled: true
+    y_top: 132
+    y_bottom: 264
+    min_x1: 180
+    max_width: 850
+  # 包含时间戳/引用框的合成幻觉 bubble_text 丢弃（如 0009/0012 的大框）
+  composite_bubble:
+    enabled: true
+    from: [bubble_text, bubble_text_self]
+    contain_classes: [timestamp, bubble_quote, bubble_quote_self]
+    min_contain: 0.8
+
 classify_type:
   # 依据气泡/卡片里蓝色像素形态细分：分享口令（右下蓝色“更多”）/ 直接链接（整段 URL 蓝字）/ 地图位置（蓝色图钉）
   enabled: true
+  meeting_from_bubble:
+    # 顶部被裁切的腾讯会议卡片会被模型识别成 bubble_text；白底 + 大量蓝字 + 高卡片 → 腾讯会议卡片
+    from: [bubble_text, bubble_text_self]
+    min_blue_px: 8000
+    min_height: 500
+    min_white_frac: 0.5
+    max_green_frac: 0.2
+    to: tencent_meeting_card
   share_code:
     from: [bubble_text, bubble_text_self]
     min_blue_px: 300
@@ -139,6 +164,7 @@ overlap_resolve:
   # 分类不能叠加：重叠达到阈值时只保留外层/更具体的框（bubble_text 等通用类让位）
   min_overlap: 0.8
   generic_classes: [bubble_text, bubble_text_self]
+  protected_classes: [title_bar]
 
 bands:
   # 状态栏/标题栏：只有框完全落在带内（完全在状态栏以上 / 分隔线以上）才丢弃，跨过的保留

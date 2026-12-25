@@ -310,8 +310,10 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
         x1 = min(l[2] for l in block); x2 = max(l[3] for l in block)
         y1 = block[0][0]; y2 = block[-1][1]
         if len(block) == 1:
-            # 单行且与已有 timestamp 重叠 → 是时间戳，跳过
-            if any(_box_overlap_area((x1, y1, x2, y2), t["box"]) > 0 for t in existing_ts):
+            # 单行且与已被判定为“居中时间戳”的框重叠 → 跳过；偏心的误标 timestamp 不阻止系统提示
+            if any(_box_overlap_area((x1, y1, x2, y2), t["box"]) > 0
+                   and abs((t["box"][0] + t["box"][2]) / 2.0 - center_x) <= center_tol
+                   for t in existing_ts):
                 continue
         if any(_box_overlap_area((x1, y1, x2, y2), e["box"]) /
                max(1.0, _box_area((x1, y1, x2, y2))) >= 0.3 for e in existing_sys):
@@ -603,6 +605,58 @@ def classify_cards(entries, rule, class_names, rgb_img, report, templates) -> bo
     return changed
 
 
+def apply_spam_filter(entries, rule, image_name, report) -> bool:
+    """丢弃跨过标题栏的整屏幻觉框 & 包含时间戳/引用框的合成 bubble_text。"""
+    if not rule:
+        return False
+    dropped = False
+    ct = rule.get("cross_title") or {}
+    if ct and ct.get("enabled", True):
+        y_top = float(ct.get("y_top", 132)); y_bottom = float(ct.get("y_bottom", 264))
+        min_x1 = float(ct.get("min_x1", 180)); max_w = float(ct.get("max_width", 850))
+        for entry in entries:
+            if entry.get("malformed") or entry.get("merged"):
+                continue
+            x1, y1, x2, y2 = entry["box"]
+            if y1 < y_top and y2 > y_bottom and (x1 < min_x1 or (x2 - x1) > max_w):
+                entry["merged"] = True
+                report["boxes_spam_dropped"] += 1
+                dropped = True
+                report["items"].append({
+                    "image": image_name, "class": entry.get("name"),
+                    "before": [float(v) for v in entry["box"]], "after": None,
+                    "flag": False, "error": None, "band": None,
+                    "dropped": True, "reason": "spam_cross_title",
+                })
+    cb = rule.get("composite_bubble") or {}
+    if cb and cb.get("enabled", True):
+        from_names = set(cb.get("from") or [])
+        contain_names = set(cb.get("contain_classes") or [])
+        min_contain = float(cb.get("min_contain", 0.8))
+        for entry in entries:
+            if entry.get("malformed") or entry.get("merged") or entry.get("name") not in from_names:
+                continue
+            for other in entries:
+                if other is entry or other.get("malformed") or other.get("merged"):
+                    continue
+                if other.get("name") not in contain_names:
+                    continue
+                inner_area = max(1.0, _box_area(other["box"]))
+                if _box_overlap_area(entry["box"], other["box"]) / inner_area >= min_contain:
+                    entry["merged"] = True
+                    report["boxes_spam_dropped"] += 1
+                    dropped = True
+                    report["items"].append({
+                        "image": image_name, "class": entry.get("name"),
+                        "before": [float(v) for v in entry["box"]], "after": None,
+                        "flag": False, "error": None, "band": None,
+                        "dropped": True, "reason": "spam_composite_bubble",
+                        "contains": other.get("name"),
+                    })
+                    break
+    return dropped
+
+
 def classify_by_color(entries, rule, class_names, rgb_img, report) -> bool:
     """按气泡/卡片里的蓝色像素形态细分：分享口令 / 直接链接 / 地图位置。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -632,7 +686,20 @@ def classify_by_color(entries, rule, class_names, rgb_img, report) -> bool:
         sub = arr[iy1:iy2, ix1:ix2].astype(int)
         r, g, b = sub[:, :, 0], sub[:, :, 1], sub[:, :, 2]
         target = None
-        if name in share_from or name in direct_from:
+        meeting_cfg = rule.get("meeting_from_bubble") or {}
+        meeting_from = set(meeting_cfg.get("from") or [])
+        if name in meeting_from:
+            blue = ((b - r > 25) & (b - r < 90) & (b - g > 12) & (b - g < 65)
+                    & (b > 100) & (r < 140))
+            h0 = sub.shape[0]
+            white_frac = float((sub.min(axis=2) > 248).mean())
+            green_frac = float(((g - r > 20) & (g - b > 20)).mean())
+            if (int(blue.sum()) >= int(meeting_cfg.get("min_blue_px", 8000))
+                    and h0 >= int(meeting_cfg.get("min_height", 500))
+                    and white_frac >= float(meeting_cfg.get("min_white_frac", 0.5))
+                    and green_frac <= float(meeting_cfg.get("max_green_frac", 0.2))):
+                target = meeting_cfg.get("to", "tencent_meeting_card")
+        if target is None and (name in share_from or name in direct_from):
             # 微信链接蓝（#576B95 风格）：低饱和、偏暗；emoji 眼泪/浅色截图蓝被排除
             blue = ((b - r > 25) & (b - r < 90) & (b - g > 12) & (b - g < 65)
                     & (b > 100) & (r < 140))
@@ -737,6 +804,7 @@ def resolve_overlaps(records, rule, image_name, report) -> bool:
         return False
     min_overlap = float(rule.get("min_overlap", 0.8))
     generic = set(rule.get("generic_classes") or [])
+    protected = set(rule.get("protected_classes") or [])
     changed = False
 
     def _drop(rec, idx):
@@ -768,7 +836,7 @@ def resolve_overlaps(records, rule, image_name, report) -> bool:
     kept = []
     for rec in remaining:
         winner = next((k for k in kept if _overlap_ratio(rec["box"], k["box"]) >= min_overlap), None)
-        if winner is not None:
+        if winner is not None and rec.get("name") not in protected:
             _drop(rec, winner.get("name"))
             continue
         kept.append(rec)
@@ -794,6 +862,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         "boxes_dropped": 0,
         "boxes_inferred": 0,
         "boxes_reclassified": 0,
+        "boxes_spam_dropped": 0,
         "boxes_system_inferred": 0,
         "card_share_checked": 0,
         "card_share_without_icon": [],
@@ -886,6 +955,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             continue
         lines = label_path.read_text(encoding="utf-8").splitlines()
         entries = _parse_entries(lines, class_names, W, H, report)
+        spam_rule = rules.get("spam_filter") or {}
+        spammed = apply_spam_filter(entries, spam_rule, img_path.name, report) if spam_rule else False
         reclassified = classify_by_color(entries, classify_rule, class_names, rgb_img, report)
         reclassified = classify_cards(entries, card_cls_rule, class_names, rgb_img, report,
                                       card_templates) or reclassified
@@ -898,7 +969,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             entries, infer_rule, class_names, W, H, gray_img, img_path.name, report)
         sys_inferred = infer_system_notifications(entries, sys_rule, class_names, rgb_img, report, img_path.name)
         records = []  # str（原样保留的行）或 box record dict
-        changed = reclassified or merged or inferred or sys_inferred
+        changed = spammed or reclassified or merged or inferred or sys_inferred
         for entry in entries:
             if entry.get("malformed"):
                 records.append(entry["raw"])

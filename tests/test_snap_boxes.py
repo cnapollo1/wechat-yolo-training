@@ -522,6 +522,66 @@ class ProcessLabelsTests(unittest.TestCase):
             self.assertAlmostEqual((xc - w / 2) * 1126, 360.0, delta=2.0)
             self.assertAlmostEqual((xc + w / 2) * 1126, 900.0, delta=2.0)
 
+    def test_spam_filter_and_protected_title_bar(self):
+        from PIL import ImageDraw
+        rules = {"resolution": [1126, 2436], "classes": {},
+                 "spam_filter": {
+                     "cross_title": {"enabled": True, "y_top": 132, "y_bottom": 264,
+                                     "min_x1": 180, "max_width": 850},
+                     "composite_bubble": {"enabled": True,
+                                          "from": ["bubble_text", "bubble_text_self"],
+                                          "contain_classes": ["timestamp", "bubble_quote"],
+                                          "min_contain": 0.8}},
+                 "overlap_resolve": {"min_overlap": 0.8,
+                                     "generic_classes": ["bubble_text", "bubble_text_self"],
+                                     "protected_classes": ["title_bar"]}}
+        names = {0: "bubble_text", 14: "timestamp", 30: "title_bar"}
+        im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(im).rectangle([185, 700, 800, 730], fill=(120, 120, 120))
+        im.save(self.images / "sp.png")
+        def yline(cls, x1, y1, x2, y2):
+            return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+        self._write("sp", 1126, 2436, [
+            yline(0, 26, 8, 1084, 1038),     # 跨标题栏整屏幻觉框 → 丢
+            yline(0, 183, 1244, 976, 2125),  # 包含 timestamp 的合成 bubble_text → 丢
+            yline(14, 394, 1777, 727, 1836),
+            yline(0, 190, 690, 800, 760),    # 正常气泡
+            yline(30, 400, 160, 700, 220),   # title_bar
+        ])
+        # 重新画测试图片（_write 会覆盖为纯色，这里补画完再跑）
+        im2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(im2).rectangle([185, 700, 800, 730], fill=(120, 120, 120))
+        im2.save(self.images / "sp.png")
+        rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        self.assertEqual(rep["boxes_spam_dropped"], 2)
+        out = [l.split() for l in (self.labels / "sp.txt").read_text().splitlines()]
+        classes = sorted(int(p[0]) for p in out)
+        self.assertEqual(classes, [0, 14, 30])
+
+    def test_meeting_from_bubble_classification(self):
+        from PIL import ImageDraw
+        rules = {"resolution": [1126, 2436], "classes": {},
+                 "classify_type": {"enabled": True,
+                                   "meeting_from_bubble": {
+                                       "from": ["bubble_text", "bubble_text_self"],
+                                       "min_blue_px": 8000, "min_height": 500,
+                                       "min_white_frac": 0.5, "max_green_frac": 0.2,
+                                       "to": "tencent_meeting_card"}}}
+        names = {0: "bubble_text", 39: "tencent_meeting_card"}
+        im = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(im)
+        d.rectangle([200, 300, 980, 900], fill=(255, 255, 255))    # 白卡片
+        d.rectangle([260, 500, 900, 620], fill=(95, 113, 149))      # 大量蓝字区域 640*120
+        d.rectangle([260, 700, 800, 760], fill=(50, 50, 50))
+        im.save(self.images / "mt.png")
+        def yline(cls, x1, y1, x2, y2):
+            return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+        self._write("mt", 1126, 2436, [yline(0, 200, 300, 980, 900)])
+        im.save(self.images / "mt.png")
+        rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        self.assertEqual(rep["boxes_reclassified"], 1)
+        self.assertEqual(int((self.labels / "mt.txt").read_text().split()[0]), 39)
+
     def test_missing_image_counted(self):
         (self.labels / "e.txt").write_text("0 0.5 0.5 0.1 0.1\n")
         rep = snap_boxes.process_labels(self.images, self.labels, self.rules, self.names, apply=False)
