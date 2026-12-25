@@ -322,8 +322,23 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
         texts = _ocr_crop_texts(rgb_img, probe)
         joined = "".join(texts) if texts else ""
         if joined and ts_pattern.search(joined):
-            if any(_box_overlap_area((x1, y1, x2, y2), t["box"]) > 0 for t in existing_ts):
+            overlapping = [t for t in existing_ts
+                           if not t.get("merged")
+                           and _box_overlap_area((x1, y1, x2, y2), t["box"]) > 0]
+            # 已存在且居中的 timestamp：保留不动
+            if any(abs((t["box"][0] + t["box"][2]) / 2.0 - center_x) <= center_tol
+                   for t in overlapping):
                 continue
+            # 偏心的误标 timestamp 先移除，再补居中的 timestamp
+            for t in overlapping:
+                t["merged"] = True
+                report["boxes_dropped"] += 1
+                report["items"].append({
+                    "image": image_name, "class": "timestamp",
+                    "before": [float(v) for v in t["box"]], "after": None,
+                    "flag": False, "error": None, "band": None,
+                    "dropped": True, "reason": "replaced_by_timestamp",
+                })
             if ts_id is not None:
                 entries.append({"cls_id": ts_id, "name": "timestamp", "box": probe,
                                 "raw": "", "inferred": True})
@@ -951,6 +966,32 @@ def filter_blank_avatars(entries, rule, class_names, rgb_img, report, image_name
             "before": [float(v) for v in entry["box"]], "after": None,
             "flag": False, "error": None, "band": None,
             "dropped": True, "reason": "blank_avatar",
+        })
+        changed = True
+    return changed
+
+
+def filter_title_bars(entries, rule, report, image_name="") -> bool:
+    """标题栏只允许出现在顶部标题区；底部其它位置的 title_bar 误检丢弃。"""
+    if not rule or not rule.get("enabled", True):
+        return False
+    max_cy = float(rule.get("max_y_center", 300))
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged"):
+            continue
+        if entry.get("name") != "title_bar":
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        if (y1 + y2) / 2.0 <= max_cy:
+            continue
+        entry["merged"] = True
+        report["boxes_dropped"] += 1
+        report["items"].append({
+            "image": image_name, "class": "title_bar",
+            "before": [float(v) for v in entry["box"]], "after": None,
+            "flag": False, "error": None, "band": None,
+            "dropped": True, "reason": "title_bar_not_top",
         })
         changed = True
     return changed
@@ -2266,6 +2307,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         invite_rule = rules.get("infer_group_invite_card") or {}
         clipped_ts_rule = rules.get("classify_clipped_timestamp") or {}
         avatar_filter_rule = rules.get("filter_avatar") or {}
+        title_filter_rule = rules.get("filter_title_bar") or {}
         call_bubble_rule = rules.get("classify_call_record_bubble") or {}
         extra_rgb = (bool(img_infer_rule) and bool(img_infer_rule.get("enabled", True))) or (
             bool(sticker_text_rule) and bool(sticker_text_rule.get("enabled", True))) or (
@@ -2343,6 +2385,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         avatars_filtered = filter_blank_avatars(
             entries, avatar_filter_rule, class_names, rgb_img, report, img_path.name,
             class_rules=rule_classes)
+        title_filtered = filter_title_bars(entries, title_filter_rule, report, img_path.name)
         sides_fixed = fix_card_sides(entries, rules.get("fix_card_sides") or {}, class_names, report)
         merged = merge_row_boxes(entries, row_rules, img_path.name, report, gray_img=gray_img)
         inferred = infer_missing_name_labels(
@@ -2352,7 +2395,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         changed = (spammed or reclassified or merged or inferred or sys_inferred
                    or ga_inferred or wecom_inferred or sides_fixed
                    or ga_filtered or validated or redpackets or clipped_ts or invites
-                   or avatars_filtered)
+                   or avatars_filtered or title_filtered)
         # 存在群公告条时，内容上边界下移到群公告条下方（标题栏分隔线随之下移）
         eff_boundary_rule = boundary_rule
         if (boundary_rule and boundary_rule.get("enabled", True)

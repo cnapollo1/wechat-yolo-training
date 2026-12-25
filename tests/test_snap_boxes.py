@@ -497,6 +497,17 @@ class ProcessLabelsTests(unittest.TestCase):
             rep2 = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
         out2 = [l.split()[0] for l in (self.labels / "ts2.txt").read_text().splitlines()]
         self.assertEqual(out2, ["14"])
+        # 已有偏心 timestamp 与灰字重叠：应替换为居中的 timestamp（不丢时间戳）
+        img3 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img3).rectangle([330, 1000, 796, 1040], fill=(170, 170, 170))
+        img3.save(self.images / "ts3.png")
+        (self.labels / "ts3.txt").write_text("14 0.41 0.413 0.42 0.02\n")
+        with patch.object(snap_boxes, "_ocr_crop_texts", return_value=["2025年4月17日 11:28"]):
+            snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        out3 = [l.split() for l in (self.labels / "ts3.txt").read_text().splitlines()]
+        self.assertEqual([p[0] for p in out3], ["14"])
+        xc = float(out3[0][1])
+        self.assertAlmostEqual(xc * 1126, 563, delta=2)
 
     def test_group_announcement_and_video_classification(self):
         from PIL import ImageDraw
@@ -1386,6 +1397,33 @@ class RuleFixAdditionalTests(unittest.TestCase):
         self.assertAlmostEqual((xc + w / 2) * 1126, 904, delta=3)
         self.assertAlmostEqual((yc - h / 2) * 2436, 1236, delta=3)
         self.assertAlmostEqual((yc + h / 2) * 2436, 1578, delta=3)
+
+    def test_video_side_fixed_by_avatar(self):
+        from PIL import ImageDraw
+        names = {4: "bubble_video", 22: "bubble_video_self", 17: "avatar_self"}
+        rules = {
+            "classes": {"avatar_self": {"x1": 958, "x2": 1087, "height": 130},
+                        "bubble_video_self": {"x2": 930}},
+            "fix_card_sides": {"enabled": True, "classes": ["bubble_video"], "min_y_overlap": 20},
+        }
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([958, 464, 1087, 594], fill=(120, 170, 200))  # 自己的头像
+        d.rectangle([505, 464, 930, 1020], fill=(160, 160, 140))
+        lines = [self._yline(17, 958, 464, 1087, 594),
+                 self._yline(4, 193, 464, 930, 1020)]
+        _, out = self._run(img, "vs", lines, rules, names)
+        self.assertIn(22, [int(p[0]) for p in out])
+
+    def test_filter_title_bar_not_top(self):
+        names = {30: "title_bar"}
+        rules = {"filter_title_bar": {"enabled": True, "max_y_center": 300}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        lines = [self._yline(30, 300, 150, 700, 225),     # 顶部正常
+                 self._yline(30, 200, 2100, 750, 2200)]   # 底部误检
+        rep, out = self._run(img, "tb", lines, rules, names)
+        self.assertEqual(len(out), 1)
+        self.assertEqual(rep["boxes_dropped"], 1)
 
     def test_call_record_from_bubble_text_ocr(self):
         from PIL import ImageDraw

@@ -399,7 +399,12 @@ fix_card_sides:
   # 卡片类左右归属按头像校正：左侧 avatar_other 重叠→对方，右侧 avatar_self 重叠→自己
   enabled: true
   classes: [card_share, link_card, file_card, group_invite_card, tencent_meeting_card,
-            redpacket, transfer, map_location]
+            redpacket, transfer, map_location, bubble_video]
+
+filter_title_bar:
+  # 标题栏只在屏幕顶部；模型偶尔把底部图片误判成 title_bar，需丢弃
+  enabled: true
+  max_y_center: 300
   min_y_overlap: 20
 
 overlap_resolve:
