@@ -194,6 +194,13 @@ infer_group_invite_card:
   min_height: 140
   row_white_min: 150
 
+filter_avatar:
+  # 空白背景被误检成头像（头像框内几乎全是聊天背景色）时丢弃
+  enabled: true
+  classes: [avatar_other, avatar_self]
+  bg_tolerance: 18
+  min_nonbg_frac: 0.05
+
 classify_clipped_timestamp:
   # 顶部被标题栏裁切、只剩半截的时间戳被误判成 bubble_image(_self)：居中、极扁、灰字无彩色 → timestamp
   enabled: true

@@ -869,6 +869,52 @@ def infer_group_invite_cards(entries, rule, class_names, rgb_img, report) -> boo
     return changed
 
 
+def filter_blank_avatars(entries, rule, class_names, rgb_img, report, image_name="") -> bool:
+    """头像框内几乎全是聊天背景色（空白处误检）时丢弃。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    H, W = arr.shape[:2]
+    sample = arr[300:min(H, 2000), 0:min(16, W)]
+    if sample.size == 0:
+        sample = arr.reshape(-1, 3)
+    bg = np.median(sample.reshape(-1, 3), axis=0)
+    names = set(rule.get("classes") or ["avatar_other", "avatar_self"])
+    tol = float(rule.get("bg_tolerance", 18))
+    min_nonbg = float(rule.get("min_nonbg_frac", 0.05))
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged"):
+            continue
+        if entry.get("name") not in names:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        ix1, iy1 = max(0, int(round(x1))), max(0, int(round(y1)))
+        ix2, iy2 = min(W, int(round(x2))), min(H, int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        sub = arr[iy1:iy2, ix1:ix2]
+        diff = np.abs(sub - bg.reshape(1, 1, 3)).max(axis=2)
+        sat = sub.max(axis=2) - sub.min(axis=2)
+        nonbg = float(((diff > tol) | (sat > 25)).mean())
+        if nonbg >= min_nonbg:
+            continue
+        entry["merged"] = True
+        report["boxes_dropped"] += 1
+        report["items"].append({
+            "image": image_name, "class": entry.get("name"),
+            "before": [float(v) for v in entry["box"]], "after": None,
+            "flag": False, "error": None, "band": None,
+            "dropped": True, "reason": "blank_avatar",
+        })
+        changed = True
+    return changed
+
+
 def classify_clipped_timestamps(entries, rule, class_names, rgb_img, report) -> bool:
     """顶部被标题栏裁切的半截时间戳被误判为 bubble_image(_self) → timestamp。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -2167,6 +2213,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         namecard_rule = rules.get("classify_namecard") or {}
         invite_rule = rules.get("infer_group_invite_card") or {}
         clipped_ts_rule = rules.get("classify_clipped_timestamp") or {}
+        avatar_filter_rule = rules.get("filter_avatar") or {}
         extra_rgb = (bool(img_infer_rule) and bool(img_infer_rule.get("enabled", True))) or (
             bool(sticker_text_rule) and bool(sticker_text_rule.get("enabled", True))) or (
             bool(filter_ga_rule) and bool(filter_ga_rule.get("enabled", True))) or (
@@ -2176,6 +2223,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             bool(namecard_rule) and bool(namecard_rule.get("enabled", True))) or (
             bool(invite_rule) and bool(invite_rule.get("enabled", True))) or (
             bool(clipped_ts_rule) and bool(clipped_ts_rule.get("enabled", True))) or (
+            bool(avatar_filter_rule) and bool(avatar_filter_rule.get("enabled", True))) or (
             bool(voice_text_rule) and bool(voice_text_rule.get("enabled", True))) or (
             bool(transfer_rule_img) and bool(transfer_rule_img.get("enabled", True))) or (
             bool(ga_infer_rule) and bool(ga_infer_rule.get("enabled", True))) or (
@@ -2237,6 +2285,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             entries, clipped_ts_rule, class_names, rgb_img, report)
         invites = infer_group_invite_cards(
             entries, invite_rule, class_names, rgb_img, report)
+        avatars_filtered = filter_blank_avatars(
+            entries, avatar_filter_rule, class_names, rgb_img, report, img_path.name)
         sides_fixed = fix_card_sides(entries, rules.get("fix_card_sides") or {}, class_names, report)
         merged = merge_row_boxes(entries, row_rules, img_path.name, report, gray_img=gray_img)
         inferred = infer_missing_name_labels(
@@ -2245,7 +2295,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         records = []  # str（原样保留的行）或 box record dict
         changed = (spammed or reclassified or merged or inferred or sys_inferred
                    or ga_inferred or wecom_inferred or sides_fixed
-                   or ga_filtered or validated or redpackets or clipped_ts or invites)
+                   or ga_filtered or validated or redpackets or clipped_ts or invites
+                   or avatars_filtered)
         # 存在群公告条时，内容上边界下移到群公告条下方（标题栏分隔线随之下移）
         eff_boundary_rule = boundary_rule
         if (boundary_rule and boundary_rule.get("enabled", True)

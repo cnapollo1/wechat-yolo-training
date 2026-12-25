@@ -1387,6 +1387,21 @@ class RuleFixAdditionalTests(unittest.TestCase):
         self.assertAlmostEqual((yc - h / 2) * 2436, 1236, delta=3)
         self.assertAlmostEqual((yc + h / 2) * 2436, 1578, delta=3)
 
+    def test_filter_blank_avatar(self):
+        from PIL import ImageDraw
+        names = {12: "avatar_other"}
+        rules = {"filter_avatar": {"enabled": True, "classes": ["avatar_other"],
+                                   "bg_tolerance": 18, "min_nonbg_frac": 0.05}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img).rectangle([300, 500, 400, 600], fill=(180, 60, 60))
+        lines = [self._yline(12, 100, 500, 200, 600),   # 空白 → 丢弃
+                 self._yline(12, 300, 500, 400, 600)]   # 有内容 → 保留
+        rep, out = self._run(img, "av", lines, rules, names)
+        self.assertEqual(len(out), 1)
+        self.assertEqual(rep["boxes_dropped"], 1)
+        ps = out[0]; xc, w = float(ps[1]), float(ps[3])
+        self.assertAlmostEqual((xc - w / 2) * 1126, 300, delta=2)
+
     def test_clipped_timestamp_from_bubble_image(self):
         from PIL import ImageDraw
         names = {14: "timestamp", 20: "bubble_image_self"}
