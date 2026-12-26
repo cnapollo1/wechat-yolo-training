@@ -1132,6 +1132,7 @@ def validate_timestamp_texts(entries, rule, class_names, rgb_img, report) -> boo
     pattern = _re.compile(rule.get("pattern") or (
         r"(?:\d{1,4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日|"
         r"\d{1,2}\s*[:：]\s*\d{2}|昨天|今天|星期[一二三四五六日天]|上午|下午|晚上|刚刚"))
+    keywords = [str(k) for k in (rule.get("system_keywords") or [])]
     name_to_id = {v: k for k, v in class_names.items()}
     changed = False
     for entry in entries:
@@ -1142,6 +1143,12 @@ def validate_timestamp_texts(entries, rule, class_names, rgb_img, report) -> boo
         texts = _ocr_crop_texts(rgb_img, entry["box"])
         joined = "".join(texts) if texts else ""
         if not joined or pattern.search(joined):
+            continue
+        # OCR 只读出数字片段（如 "9."、"35"、"星期 15"）时仍视为时间戳
+        cjk = sum(1 for ch in joined if "\u4e00" <= ch <= "\u9fff")
+        has_digit = any(ch.isdigit() for ch in joined)
+        has_kw = any(k in joined for k in keywords)
+        if not has_kw and (has_digit or cjk < 4):
             continue
         if _reclassify_entry(entry, target, name_to_id, report):
             changed = True

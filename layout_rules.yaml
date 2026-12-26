@@ -462,10 +462,12 @@ card_share_link_icon:
   region_bottom: 160
 
 validate_timestamp_text:
-  # 时间戳框的 OCR 必须是日期/时间/星期等；读到其它居中灰字（如“以上是打招呼的消息”）时改判系统提示
+  # 时间戳框的 OCR 必须是日期/时间/星期等；读到系统提示文字（如“以上是打招呼的消息”）时改判系统提示。
+  # OCR 只读出数字片段（如 "9."、"35"、"星期 15"）时视为时间戳，不改判
   enabled: true
   classes: [timestamp]
   target: system_notification
+  system_keywords: [撤回, 拍了拍, 已添加, 加入了群聊, 领取了, 通过了你的朋友验证, 以下为新消息, 打招呼, 打招呼的消息]
 
 classify_clipped_bubble:
   # 顶部被标题栏裁切、只剩一小截的图片框：纯色气泡底 + 少量深色文字像素 → 其实是文字气泡

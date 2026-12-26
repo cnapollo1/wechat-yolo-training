@@ -1708,7 +1708,8 @@ class RuleFixAdditionalTests(unittest.TestCase):
     def test_validate_timestamp_text_reclassifies_system_prompt(self):
         from PIL import Image
         rules = {"validate_timestamp_text": {
-            "enabled": True, "classes": ["timestamp"], "target": "system_notification"}}
+            "enabled": True, "classes": ["timestamp"], "target": "system_notification",
+            "system_keywords": ["撤回", "拍了拍", "打招呼"]}}
         names = {11: "system_notification", 14: "timestamp"}
         img = Image.new("RGB", (1126, 2436), (237, 237, 237))
         _, out = self._run(img, "ts_prompt", [self._yline(14, 338, 414, 788, 470)],
@@ -1720,6 +1721,15 @@ class RuleFixAdditionalTests(unittest.TestCase):
         _, out3 = self._run(img, "ts_empty", [self._yline(14, 395, 806, 731, 861)],
                             rules, names, patches={"_ocr_crop_texts": []})
         self.assertEqual([int(p[0]) for p in out3], [14])
+        # OCR 只读出数字/星期片段时仍保留 timestamp
+        for i, frag in enumerate((["9."], ["35"], ["星期", "15"])):
+            _, out4 = self._run(img, f"ts_frag{i}", [self._yline(14, 398, 612, 727, 671)],
+                                rules, names, patches={"_ocr_crop_texts": frag})
+            self.assertEqual([int(p[0]) for p in out4], [14])
+        # “你撤回了一条消息” 之类系统提示改判 system_notification
+        _, out5 = self._run(img, "ts_recall", [self._yline(14, 398, 612, 727, 671)],
+                            rules, names, patches={"_ocr_crop_texts": ["你撤回了一条消息"]})
+        self.assertEqual([int(p[0]) for p in out5], [11])
 
     def test_classify_clipped_green_bubble_as_text(self):
         from PIL import ImageDraw
