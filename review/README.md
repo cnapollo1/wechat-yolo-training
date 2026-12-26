@@ -4,9 +4,10 @@
 
 | 用途 | 打开这个目录 | 文件命名 |
 |---|---|---|
-| 当前训练集（164 张 iPhone） | `/Users/mac/projects/wechat-yolo-training/review/train` | `r3_365_train_wx_...png`（前缀 r1~r5 表示轮次） |
+| 当前训练集（194 张 iPhone） | `/Users/mac/projects/wechat-yolo-training/review/train` | `r3_365_train_wx_...png`（前缀 r1~r6 表示轮次） |
 | 当前验证集（30 张 iPhone） | `/Users/mac/projects/wechat-yolo-training/review/val` | `wx_...png` |
-| 第 5 轮待复核（30 张） | `/Users/mac/projects/wechat-yolo-training/review/round-05` | `wx_...png` |
+| 第 6 轮（30 张） | `/Users/mac/projects/wechat-yolo-training/review/round-06` | `wx_...png` |
+| 第 5 轮（30 张） | `/Users/mac/projects/wechat-yolo-training/review/round-05` | `wx_...png` |
 | 第 4 轮（30 张） | `/Users/mac/projects/wechat-yolo-training/review/round-04` | `wx_...png` |
 | 第 3 轮（30 张） | `/Users/mac/projects/wechat-yolo-training/review/round-03` | `wx_...png` |
 | 第 2 轮（45 张） | `/Users/mac/projects/wechat-yolo-training/review/round-02` | `wx_...png` |
