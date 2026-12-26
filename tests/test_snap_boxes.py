@@ -1442,6 +1442,10 @@ class RuleFixAdditionalTests(unittest.TestCase):
         _, out1b = self._run(img, "tt2", [self._yline(14, 300, 250, 800, 296)], rules, names,
                              patches={"_ocr_crop_texts": ["2025年11月14日 08:08"]})
         self.assertEqual(out1b, [])
+        # class 已是 timestamp 且贴边截断：OCR 读不出也要丢弃
+        _, out1c = self._run(img, "tt3", [self._yline(14, 300, 264, 800, 296)], rules, names,
+                             patches={"_ocr_crop_texts": []})
+        self.assertEqual(out1c, [])
         # 截断的系统提示文本 → 改判 system_notification，保留
         _, out2 = self._run(img, "tsys", [self._yline(14, 300, 264, 800, 296)], rules, names,
                             patches={"_ocr_crop_texts": ["你撤回了一条消息"]})

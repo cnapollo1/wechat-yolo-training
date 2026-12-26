@@ -1057,15 +1057,27 @@ def filter_truncated_timestamps(entries, rule, class_names, rgb_img, report,
             continue
         texts = _ocr_crop_texts(rgb_img, [x1, cy1, x2, cy2])
         joined = "".join(texts) if texts else ""
-        if name == "timestamp" and joined and any(k in joined for k in sys_kw):
-            target = "system_notification"
-            new_id = name_to_id.get(target)
-            if new_id is not None:
-                entry["cls_id"] = new_id
-                entry["name"] = target
-                entry["reclassified"] = True
-                report["boxes_reclassified"] += 1
-                changed = True
+        if name == "timestamp":
+            if joined and any(k in joined for k in sys_kw):
+                target = "system_notification"
+                new_id = name_to_id.get(target)
+                if new_id is not None:
+                    entry["cls_id"] = new_id
+                    entry["name"] = target
+                    entry["reclassified"] = True
+                    report["boxes_reclassified"] += 1
+                    changed = True
+                continue
+            # class 已是 timestamp 且贴边截断、高度过小：即使 OCR 为空也直接丢弃
+            entry["merged"] = True
+            report["boxes_dropped"] += 1
+            report["items"].append({
+                "image": image_name, "class": name,
+                "before": [float(v) for v in entry["box"]], "after": None,
+                "flag": False, "error": None, "band": None,
+                "dropped": True, "reason": "truncated_timestamp",
+            })
+            changed = True
             continue
         if joined and ts_pattern.search(joined):
             entry["merged"] = True
