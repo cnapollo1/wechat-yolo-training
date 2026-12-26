@@ -1672,6 +1672,24 @@ class RuleFixAdditionalTests(unittest.TestCase):
             self._yline(20, 193, 600, 761, 900)], rules, names)
         self.assertEqual([int(p[0]) for p in out2], [2])
 
+    def test_overlap_resolve_expands_direct_link_to_full_bubble(self):
+        from PIL import Image
+        rules = {"classes": {}, "overlap_resolve": {
+            "min_overlap": 0.8, "generic_classes": ["bubble_text"],
+            "expand_union_classes": ["direct_link", "direct_link_self"]}}
+        names = {0: "bubble_text", 33: "direct_link"}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        _, out = self._run(img, "dlfull", [
+            self._yline(0, 190, 264, 1010, 1933),
+            self._yline(33, 190, 844, 1002, 2141)], rules, names)
+        self.assertEqual(len(out), 1)
+        self.assertEqual(int(out[0][0]), 33)
+        xc, yc, w, h = map(float, out[0][1:])
+        self.assertAlmostEqual((yc - h / 2) * 2436, 264, delta=2)
+        self.assertAlmostEqual((yc + h / 2) * 2436, 2141, delta=2)
+        self.assertAlmostEqual((xc - w / 2) * 1126, 190, delta=2)
+        self.assertAlmostEqual((xc + w / 2) * 1126, 1010, delta=2)
+
     def test_overlap_resolve_merges_duplicate_bubble_text(self):
         from PIL import Image
         rules = {"classes": {}, "overlap_resolve": {

@@ -441,6 +441,8 @@ overlap_resolve:
   # bubble_image vs bubble_image_self 同位置重叠时，按中心点在左/右半屏决定保留哪一侧
   self_pair_prefer_side: true
   center_x: 563
+  # 丢弃通用 bubble_text 时，若更具体类只盖住其中一段（如长消息只框了下半段），扩展到两者并集
+  expand_union_classes: [direct_link, direct_link_self]
 
 bands:
   # 状态栏/标题栏：只有框完全落在带内（完全在状态栏以上 / 分隔线以上）才丢弃，跨过的保留

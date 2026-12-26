@@ -2451,6 +2451,13 @@ def resolve_overlaps(records, rule, image_name, report, W=None, H=None) -> bool:
             if i == j or other.get("overlap_dropped") or other.get("name") in generic:
                 continue
             if _overlap_ratio(rec["box"], other["box"]) >= min_overlap:
+                expand_union = set(rule.get("expand_union_classes") or [])
+                if other.get("name") in expand_union:
+                    rb = rec["box"]; ob = other["box"]
+                    other["box"] = [min(rb[0], ob[0]), min(rb[1], ob[1]),
+                                    max(rb[2], ob[2]), max(rb[3], ob[3])]
+                    if W and H:
+                        _recompute_out_line(other, W, H)
                 _drop(rec, other.get("name"))
                 break
 
