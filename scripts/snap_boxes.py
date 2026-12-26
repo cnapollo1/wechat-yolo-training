@@ -1140,6 +1140,7 @@ def infer_notification_banners(entries, rule, class_names, rgb_img, report, boun
         import numpy as np
     except ImportError:
         return False
+    import re as _re
     banner_id = next((cid for cid, nm in class_names.items() if nm == "notification_banner"), None)
     if banner_id is None:
         return False

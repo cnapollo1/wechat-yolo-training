@@ -1785,6 +1785,11 @@ class RuleFixAdditionalTests(unittest.TestCase):
         self.assertAlmostEqual((yc - h / 2) * 2436, 309, delta=2)
         self.assertAlmostEqual((xc + w / 2) * 1126, 1125, delta=2)
         self.assertAlmostEqual((yc + h / 2) * 2436, 428, delta=2)
+        # OCR 只读出 “10条亲” 之类片段也能按 “N条” 识别
+        _, out2 = self._run(img, "nb_pill2", [], rules, names,
+                            patches={"_ocr_crop_texts": ["10条亲"]})
+        out2 = [p for p in out2 if p]
+        self.assertEqual([int(p[0]) for p in out2], [18])
 
     def test_infer_short_timestamp_near_top_with_wide_ocr_fallback(self):
         from PIL import ImageDraw
