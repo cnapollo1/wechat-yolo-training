@@ -1731,6 +1731,89 @@ class RuleFixAdditionalTests(unittest.TestCase):
                             rules, names, patches={"_ocr_crop_texts": ["你撤回了一条消息"]})
         self.assertEqual([int(p[0]) for p in out5], [11])
 
+    def test_classify_image_cards_detects_link_icon_in_bubble_text(self):
+        from PIL import ImageDraw
+        names = {0: "bubble_text", 1: "bubble_text_self", 43: "link_card", 44: "link_card_self"}
+        rules = {
+            "classify_card": {
+                "enabled": False,
+                "link": {"template": str(ROOT / "layout_assets" / "link_icon_36.png"),
+                         "min_ncc": 0.6, "region_left": 350, "region_bottom": 160},
+                "file": {"templates": [], "min_ncc": 0.55},
+                "group_invite": {"templates": [], "min_ncc": 0.55}},
+            "classify_image_cards": {
+                "enabled": True,
+                "from": ["bubble_image", "bubble_image_self", "file_card", "file_card_self",
+                         "bubble_text", "bubble_text_self"],
+                "min_white_frac": 0.5, "white_luma": 228, "white_max_sat": 20}}
+        link = Image.open(ROOT / "layout_assets" / "link_icon_36.png").convert("RGB")
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([190, 1656, 898, 2099], fill=(255, 255, 255))
+        img.paste(link, (215, 2030))
+        _, out = self._run(img, "bt_link", [self._yline(0, 190, 1656, 898, 2099)],
+                           rules, names)
+        self.assertEqual([int(p[0]) for p in out], [43])
+        img2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d2 = ImageDraw.Draw(img2)
+        d2.rectangle([222, 1175, 930, 1621], fill=(255, 255, 255))
+        img2.paste(link, (247, 1552))
+        _, out2 = self._run(img2, "bts_link", [self._yline(1, 222, 1175, 930, 1621)],
+                            rules, names)
+        self.assertEqual([int(p[0]) for p in out2], [44])
+
+    def test_infer_notification_banner_from_right_pill(self):
+        from PIL import ImageDraw
+        rules = {"resolution": [1126, 2436], "classes": {},
+                 "content_boundary": {"enabled": True, "y_min": 264, "y_max": 2141},
+                 "infer_notification_banner": {
+                     "enabled": True, "y_search_offset": 20, "y_search": 240,
+                     "x_min": 700, "pad_left": 47, "top_offset": 45, "height": 119,
+                     "keywords": ["新消息", "群公告", "@"], "min_white_frac": 0.6}}
+        names = {18: "notification_banner"}
+        img = Image.new("RGB", (1126, 2436), (238, 238, 238))
+        d = ImageDraw.Draw(img)
+        d.rectangle([763, 309, 1125, 428], fill=(255, 255, 255))
+        d.rectangle([810, 349, 1072, 387], fill=(0, 190, 90))
+        _, out = self._run(img, "nb_pill", [], rules, names,
+                           patches={"_ocr_crop_texts": ["23条新消息"]})
+        out = [p for p in out if p]
+        self.assertEqual(len(out), 1)
+        self.assertEqual(int(out[0][0]), 18)
+        xc, yc, w, h = map(float, out[0][1:])
+        self.assertAlmostEqual((xc - w / 2) * 1126, 763, delta=2)
+        self.assertAlmostEqual((yc - h / 2) * 2436, 309, delta=2)
+        self.assertAlmostEqual((xc + w / 2) * 1126, 1125, delta=2)
+        self.assertAlmostEqual((yc + h / 2) * 2436, 428, delta=2)
+
+    def test_infer_short_timestamp_near_top_with_wide_ocr_fallback(self):
+        from PIL import ImageDraw
+        from unittest.mock import patch
+        rules = {"resolution": [1126, 2436], "classes": {},
+                 "infer_system_notification": {
+                     "enabled": True, "center_x": 563, "center_tolerance": 12,
+                     "y_min": 264, "y_max": 2165, "x_min": 60, "x_max": 1066,
+                     "luma_min": 120, "luma_max": 215, "sat_max": 60,
+                     "min_line_height": 25, "max_line_height": 75, "min_line_px": 150,
+                     "max_dark_frac": 0.03, "bg_min": 226, "bg_max": 246,
+                     "group_gap": 50, "pad_x": 8, "pad_y": 6}}
+        names = {11: "system_notification", 14: "timestamp"}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img).rectangle([502, 268, 625, 306], fill=(170, 170, 170))
+        img.save(self.images / "ts_top.png")
+        (self.labels / "ts_top.txt").write_text("")
+        calls = []
+        def fake_ocr(im, box):
+            calls.append([round(v) for v in box])
+            return [] if len(calls) == 1 else ["16:33"]
+        base = {"resolution": [1126, 2436], "classes": {}, "bands": {}}
+        base.update(rules)
+        with patch.object(snap_boxes, "_ocr_crop_texts", side_effect=fake_ocr):
+            rep = snap_boxes.process_labels(self.images, self.labels, base, names, apply=True)
+        out = [l.split() for l in (self.labels / "ts_top.txt").read_text().splitlines() if l.strip()]
+        self.assertEqual([int(p[0]) for p in out], [14])
+        self.assertGreaterEqual(len(calls), 2)
+
     def test_classify_clipped_green_bubble_as_text(self):
         from PIL import ImageDraw
         names = {2: "bubble_image", 20: "bubble_image_self",

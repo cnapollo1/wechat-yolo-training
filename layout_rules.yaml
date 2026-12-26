@@ -122,7 +122,7 @@ infer_system_notification:
   enabled: true
   center_x: 563
   center_tolerance: 12
-  y_min: 290
+  y_min: 264
   y_max: 2165
   x_min: 60
   x_max: 1066
@@ -242,7 +242,7 @@ classify_image_cards:
   # 模型把文件/文章卡片识别成 bubble_image 或 file_card 时，按模板改为 file_card / link_card；
   # 必须基本是白底卡片，避免普通彩色照片误匹配文件/链接图标模板
   enabled: true
-  from: [bubble_image, bubble_image_self, file_card, file_card_self]
+  from: [bubble_image, bubble_image_self, file_card, file_card_self, bubble_text, bubble_text_self]
   min_white_frac: 0.5
   white_luma: 228
   white_max_sat: 20
@@ -477,3 +477,15 @@ classify_clipped_bubble:
   max_height: 90
   min_dark_frac: 0.004
   min_solid_frac: 0.45
+
+infer_notification_banner:
+  # 右侧贴边的白色胶囊提醒（“N条新消息”/“群公告”/“@私聊”）：绿色图标+文字，右侧裁切到屏幕边缘
+  enabled: true
+  y_search_offset: 20
+  y_search: 240
+  x_min: 700
+  pad_left: 47
+  top_offset: 45
+  height: 119
+  keywords: [新消息, 群公告, "@"]
+  min_white_frac: 0.6

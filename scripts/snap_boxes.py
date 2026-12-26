@@ -310,7 +310,7 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
     import re as _re
     ts_pattern = _re.compile(
         r"(?:\d{1,4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日|"
-        r"\d{1,2}\s*[:：]\s*\d{2}|昨天|星期[一二三四五六日天]|上午|下午|晚上")
+        r"\d{1,2}\s*[:：]\s*\d{1,4}|昨天|星期[一二三四五六日天]|上午|下午|晚上")
     ts_id = next((cid for cid, nm in class_names.items() if nm == "timestamp"), None)
     ts_added = False
     for block in blocks:
@@ -321,6 +321,16 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
                  float(min(float(W), x2 + 8)), float(min(float(H), y2 + 6))]
         texts = _ocr_crop_texts(rgb_img, probe)
         joined = "".join(texts) if texts else ""
+        if not (joined and ts_pattern.search(joined)):
+            # 窄时间戳（如 15:44 / 16:33）贴合框 OCR 常读不出或只读出数字片段，放宽范围再试
+            cjk = sum(1 for ch in joined if "\u4e00" <= ch <= "\u9fff")
+            if not joined or cjk == 0:
+                wide = [max(0.0, center_x - 180.0), max(0.0, y1 - 6.0),
+                        min(float(W), center_x + 180.0), min(float(H), y2 + 40.0)]
+                wtexts = _ocr_crop_texts(rgb_img, wide)
+                wjoined = "".join(wtexts) if wtexts else ""
+                if wjoined and ts_pattern.search(wjoined):
+                    joined = wjoined
         if joined and ts_pattern.search(joined):
             overlapping = [t for t in existing_ts
                            if not t.get("merged")
@@ -1120,6 +1130,62 @@ def filter_truncated_timestamps(entries, rule, class_names, rgb_img, report,
             })
             changed = True
     return changed
+
+
+def infer_notification_banners(entries, rule, class_names, rgb_img, report, boundary_rule) -> bool:
+    """右侧贴边白色胶囊提醒（N条新消息 / 群公告 / @私聊）→ notification_banner。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    banner_id = next((cid for cid, nm in class_names.items() if nm == "notification_banner"), None)
+    if banner_id is None:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    H, W = arr.shape[:2]
+    br = boundary_rule or {}
+    top = float(br.get("y_min", 264)) if br.get("enabled", True) else 264.0
+    y0 = int(max(0, top + float(rule.get("y_search_offset", 20))))
+    y1 = int(min(H, top + float(rule.get("y_search", 240))))
+    x0 = int(rule.get("x_min", 700))
+    if y1 <= y0 or W <= x0:
+        return False
+    reg = arr[y0:y1, x0:W]
+    green = ((reg[:, :, 1] - reg[:, :, 0] > 40) & (reg[:, :, 1] > 140)
+             & (reg[:, :, 1] - reg[:, :, 2] > 10))
+    ys, xs = np.where(green)
+    if len(xs) < 20:
+        return False
+    gx1, gx2 = int(xs.min() + x0), int(xs.max() + x0)
+    gy1, gy2 = int(ys.min() + y0), int(ys.max() + y0)
+    if not (20 <= gy2 - gy1 <= 70) or (gx2 - gx1) < 40:
+        return False
+    bx1 = max(0, gx1 - int(rule.get("pad_left", 47)))
+    by1 = int(round(top + float(rule.get("top_offset", 45))))
+    by2 = min(H, by1 + int(rule.get("height", 119)))
+    box = [float(bx1), float(by1), float(W - 1), float(by2)]
+    for e in entries:
+        if (not e.get("malformed")) and e.get("name") == "notification_banner":
+            if _box_overlap_area(box, e["box"]) >= 0.5 * max(1.0, _box_area(box)):
+                return False
+    texts = _ocr_crop_texts(rgb_img, box)
+    joined = "".join(texts) if texts else ""
+    kws = [str(k) for k in (rule.get("keywords") or ["新消息", "群公告", "@"])]
+    matched = any(k in joined for k in kws) or bool(_re.search(r"\d+\s*条", joined))
+    if not matched:
+        if joined:
+            return False
+        ix1, iy1, ix2, iy2 = [int(round(v)) for v in box]
+        sub = arr[iy1:iy2, ix1:ix2]
+        if sub.size == 0 or float((sub.min(axis=2) >= 250).mean()) < float(rule.get("min_white_frac", 0.6)):
+            return False
+    entries.append({"cls_id": banner_id, "name": "notification_banner", "box": box,
+                    "raw": "", "inferred_banner": True})
+    report["boxes_inferred"] = report.get("boxes_inferred", 0) + 1
+    report["boxes_banner_inferred"] = report.get("boxes_banner_inferred", 0) + 1
+    return True
 
 
 def validate_timestamp_texts(entries, rule, class_names, rgb_img, report) -> bool:
@@ -2635,6 +2701,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         trunc_ts_rule = rules.get("filter_truncated_timestamps") or {}
         ts_text_rule = rules.get("validate_timestamp_text") or {}
         clipped_bubble_rule = rules.get("classify_clipped_bubble") or {}
+        banner_infer_rule = rules.get("infer_notification_banner") or {}
         trim_name_rule = rules.get("trim_name_label_overlap") or {}
         call_bubble_rule = rules.get("classify_call_record_bubble") or {}
         extra_rgb = (bool(img_infer_rule) and bool(img_infer_rule.get("enabled", True))) or (
@@ -2658,7 +2725,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             bool(shot_rule) and bool(shot_rule.get("enabled", True))) or (
             bool(sticker_rule) and bool(sticker_rule.get("enabled", True))) or (
             (rules.get("validate_timestamp_text") or {}).get("enabled", bool(rules.get("validate_timestamp_text")))) or (
-            (rules.get("classify_clipped_bubble") or {}).get("enabled", bool(rules.get("classify_clipped_bubble"))))
+            (rules.get("classify_clipped_bubble") or {}).get("enabled", bool(rules.get("classify_clipped_bubble")))) or (
+            (rules.get("infer_notification_banner") or {}).get("enabled", bool(rules.get("infer_notification_banner"))))
         card_rule = rules.get("card_share_link_icon") or {}
         card_enabled = bool(card_rule) and bool(card_rule.get("enabled", True))
         need_pixels = any(rule.get("fit_text_right") for rule in row_rules) or (
@@ -2741,6 +2809,10 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                 float(boundary_rule["y_min_group_announcement"]))
             eff_boundary_rule["exclude"] = sorted(
                 set(boundary_rule.get("exclude") or []) | {"group_announcement"})
+        banner_inferred = infer_notification_banners(
+            entries, banner_infer_rule, class_names, rgb_img, report, eff_boundary_rule)
+        if banner_inferred:
+            changed = True
         ts_text_validated = validate_timestamp_texts(
             entries, ts_text_rule, class_names, rgb_img, report)
         if ts_text_validated:
@@ -2795,7 +2867,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                 changed = True
             if not rule:
                 out_line = line
-                if clipped or entry.get("reclassified") or entry.get("inferred") or entry.get("inferred_system"):
+                if (clipped or entry.get("reclassified") or entry.get("inferred")
+                        or entry.get("inferred_system") or entry.get("inferred_banner")):
                     nxc = (x1 + x2) / 2 / W
                     nyc = (y1 + y2) / 2 / H
                     nw = (x2 - x1) / W
