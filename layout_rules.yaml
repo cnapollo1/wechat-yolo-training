@@ -408,7 +408,14 @@ filter_truncated_timestamps:
   classes: [timestamp, system_notification]
   min_height: 45
   boundary_tolerance: 3
-  system_keywords: [撤回, 拍了拍, 已添加, 加入了群聊, 领取了, 通过了你的朋友验证]
+  system_keywords: [撤回, 拍了拍, 已添加, 加入了群聊, 领取了, 通过了你的朋友验证, 以下为新消息]
+
+trim_redpacket_name_overlap:
+  # 红包自定义封面外接框容易压住上方的 name_label；与姓名重叠时把红包框上边裁到姓名框下方
+  enabled: true
+  classes: [redpacket, redpacket_self]
+  name_classes: [name_label]
+  min_height: 120
 
 filter_title_bar:
   # 标题栏只在屏幕顶部；模型偶尔把底部图片误判成 title_bar，需丢弃

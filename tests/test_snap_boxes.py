@@ -1398,6 +1398,20 @@ class RuleFixAdditionalTests(unittest.TestCase):
         self.assertAlmostEqual((yc - h / 2) * 2436, 1236, delta=3)
         self.assertAlmostEqual((yc + h / 2) * 2436, 1578, delta=3)
 
+    def test_trim_redpacket_over_name_label(self):
+        names = {8: "redpacket", 13: "name_label"}
+        rules = {"trim_redpacket_name_overlap": {
+            "enabled": True, "classes": ["redpacket"],
+            "name_classes": ["name_label"], "min_height": 120}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        lines = [self._yline(8, 193, 1549, 905, 1896),
+                 self._yline(13, 198, 1546, 335, 1605)]
+        rep, out = self._run(img, "rpname", lines, rules, names)
+        rp = [p for p in out if int(p[0]) == 8][0]
+        xc, yc, w, h = map(float, rp[1:])
+        self.assertAlmostEqual((yc - h / 2) * 2436, 1605, delta=2)
+        self.assertAlmostEqual((yc + h / 2) * 2436, 1896, delta=2)
+
     def test_filter_truncated_timestamp_and_system_reclass(self):
         from PIL import ImageDraw
         names = {11: "system_notification", 14: "timestamp"}
