@@ -4,7 +4,7 @@
 
 | 用途 | 打开这个目录 | 文件命名 |
 |---|---|---|
-| 当前训练集（134 张 iPhone） | `/Users/mac/projects/wechat-yolo-training/review/train` | `r03_00365_train_wx_...png`（前缀 r01~r04 表示轮次） |
+| 当前训练集（134 张 iPhone） | `/Users/mac/projects/wechat-yolo-training/review/train` | `r3_365_train_wx_...png`（前缀 r1~r4 表示轮次） |
 | 当前验证集（30 张 iPhone） | `/Users/mac/projects/wechat-yolo-training/review/val` | `wx_...png` |
 | 第 4 轮待/曾复核图（30 张） | `/Users/mac/projects/wechat-yolo-training/review/round-04` | `wx_...png` |
 | 第 3 轮（30 张） | `/Users/mac/projects/wechat-yolo-training/review/round-03` | `wx_...png` |
@@ -18,4 +18,4 @@
 
 ## 训练文件命名
 
-`r<轮次>_<全局序号>_train_<原采集文件名>.png`，例如 `r03_00365_train_wx_20261225-194253_0059.png` 表示 round-03 入库、全局序号 00365 的训练图。
+`r<轮次>_<全局序号>_train_<原采集文件名>.png`，例如 `r3_365_train_wx_20261225-194253_59.png` 表示 round-03 入库、全局序号 00365 的训练图。

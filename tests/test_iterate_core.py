@@ -39,8 +39,8 @@ class CoreTests(unittest.TestCase):
             (d / "00001_train_a.png").write_bytes(b"")
             (d / "00007_train_b.png").write_bytes(b"")
             self.assertEqual(dataset.next_seq(d), 8)
-            (d / "r03_00012_train_c.png").write_bytes(b"")
-            (d / "r04_00020_train_d.png").write_bytes(b"")
+            (d / "r3_12_train_c.png").write_bytes(b"")
+            (d / "r4_20_train_d.png").write_bytes(b"")
             self.assertEqual(dataset.next_seq(d), 21)
             self.assertEqual(dataset.next_seq(d / "empty"), 1)
 

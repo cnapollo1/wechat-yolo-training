@@ -91,7 +91,7 @@ def merge_round(root: Path = ROOT, round_no: int | None = None) -> dict:
         if digest in existing:
             skipped_duplicate += 1
             continue
-        new_stem = f"r{round_no:02d}_{seq:05d}_train_{img.stem}"
+        new_stem = f"r{round_no}_{seq}_train_{img.stem}"
         shutil.copy2(img, train_img_dir / f"{new_stem}{img.suffix.lower()}")
         shutil.copy2(label_path, train_lbl_dir / f"{new_stem}.txt")
         existing.add(digest)

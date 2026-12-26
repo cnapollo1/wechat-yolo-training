@@ -32,9 +32,9 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(m["state"], "merged")
         self.assertEqual(m["merge"]["added"], 1)
         self.assertEqual(m["merge"]["skipped_duplicate"], 1)
-        added = list((self.root / "dataset/images/train").glob("r01_00002_train_new.png"))
+        added = list((self.root / "dataset/images/train").glob("r1_2_train_new.png"))
         self.assertEqual(len(added), 1)
-        self.assertTrue((self.root / "dataset/labels/train/r01_00002_train_new.txt").exists())
+        self.assertTrue((self.root / "dataset/labels/train/r1_2_train_new.txt").exists())
         self.assertEqual(m["merge"]["next_seq"], 3)
 
     def test_invalid_label_rejected(self):

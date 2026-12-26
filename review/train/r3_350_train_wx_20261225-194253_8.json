@@ -1,0 +1,92 @@
+{
+  "version": "4.3.5",
+  "flags": {},
+  "checked": false,
+  "shapes": [
+    {
+      "label": "unread_badge",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          93.999606,
+          160.000134
+        ],
+        [
+          170.000102,
+          160.000134
+        ],
+        [
+          170.000102,
+          236.000898
+        ],
+        [
+          93.999606,
+          236.000898
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "title_bar",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          357.000552,
+          171.99987000000002
+        ],
+        [
+          763.00012,
+          171.99987000000002
+        ],
+        [
+          763.00012,
+          224.999922
+        ],
+        [
+          357.000552,
+          224.999922
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "wecom_icon",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          779.000017,
+          177.000978
+        ],
+        [
+          830.999823,
+          177.000978
+        ],
+        [
+          830.999823,
+          219.00005400000003
+        ],
+        [
+          779.000017,
+          219.00005400000003
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    }
+  ],
+  "imagePath": "r3_350_train_wx_20261225-194253_8.png",
+  "imageData": null,
+  "imageHeight": 2436,
+  "imageWidth": 1126
+}
