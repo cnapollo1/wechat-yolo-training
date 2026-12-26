@@ -38,9 +38,14 @@ def next_seq(train_images: Path) -> int:
         for p in d.iterdir():
             if not p.is_file():
                 continue
-            head = p.stem.split("_", 1)[0]
+            parts = p.stem.split("_")
+            head = parts[0]
             if head.isdigit():
                 nums.append(int(head))
+            elif (len(parts) > 1 and len(head) == 3 and head[0] == "r"
+                  and head[1:].isdigit() and parts[1].isdigit()):
+                # 新命名：r<轮次>_<序号>_train_<原名>
+                nums.append(int(parts[1]))
     return (max(nums) + 1) if nums else 1
 
 

@@ -1,0 +1,423 @@
+{
+  "round": 1,
+  "created_at": "2026-12-24T17:18:59",
+  "state": "trained",
+  "base_model": "runs/detect/runs/train/wechat-yolo-v12-29imgs/weights/best.pt",
+  "select": {
+    "batch_size": 30,
+    "pool_size": 29,
+    "selected": [
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0014.png",
+        "score": 2.0,
+        "signals": {
+          "n_det": 29,
+          "no_detect": false,
+          "n_low_conf": 9,
+          "n_near": 4,
+          "ocr_miss": 2,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0015.png",
+        "score": 1.5,
+        "signals": {
+          "n_det": 11,
+          "no_detect": false,
+          "n_low_conf": 4,
+          "n_near": 4,
+          "ocr_miss": 1,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0012.png",
+        "score": 1.4,
+        "signals": {
+          "n_det": 20,
+          "no_detect": false,
+          "n_low_conf": 5,
+          "n_near": 4,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0016.png",
+        "score": 1.4,
+        "signals": {
+          "n_det": 14,
+          "no_detect": false,
+          "n_low_conf": 4,
+          "n_near": 0,
+          "ocr_miss": 2,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0013.png",
+        "score": 1.1,
+        "signals": {
+          "n_det": 20,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 3,
+          "ocr_miss": 2,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0021.png",
+        "score": 1.1,
+        "signals": {
+          "n_det": 15,
+          "no_detect": false,
+          "n_low_conf": 6,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0017.png",
+        "score": 0.8999999999999999,
+        "signals": {
+          "n_det": 14,
+          "no_detect": false,
+          "n_low_conf": 3,
+          "n_near": 0,
+          "ocr_miss": 1,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0027.png",
+        "score": 0.8999999999999999,
+        "signals": {
+          "n_det": 15,
+          "no_detect": false,
+          "n_low_conf": 3,
+          "n_near": 0,
+          "ocr_miss": 1,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0002.png",
+        "score": 0.7,
+        "signals": {
+          "n_det": 25,
+          "no_detect": false,
+          "n_low_conf": 3,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0022.png",
+        "score": 0.7,
+        "signals": {
+          "n_det": 19,
+          "no_detect": false,
+          "n_low_conf": 3,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0001.png",
+        "score": 0.6,
+        "signals": {
+          "n_det": 23,
+          "no_detect": false,
+          "n_low_conf": 3,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0026.png",
+        "score": 0.6,
+        "signals": {
+          "n_det": 13,
+          "no_detect": false,
+          "n_low_conf": 3,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0005.png",
+        "score": 0.5,
+        "signals": {
+          "n_det": 16,
+          "no_detect": false,
+          "n_low_conf": 2,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0018.png",
+        "score": 0.5,
+        "signals": {
+          "n_det": 4,
+          "no_detect": false,
+          "n_low_conf": 2,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0024.png",
+        "score": 0.5,
+        "signals": {
+          "n_det": 13,
+          "no_detect": false,
+          "n_low_conf": 2,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0008.png",
+        "score": 0.4,
+        "signals": {
+          "n_det": 14,
+          "no_detect": false,
+          "n_low_conf": 2,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0009.png",
+        "score": 0.4,
+        "signals": {
+          "n_det": 7,
+          "no_detect": false,
+          "n_low_conf": 2,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0023.png",
+        "score": 0.4,
+        "signals": {
+          "n_det": 13,
+          "no_detect": false,
+          "n_low_conf": 2,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0025.png",
+        "score": 0.4,
+        "signals": {
+          "n_det": 14,
+          "no_detect": false,
+          "n_low_conf": 2,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0003.png",
+        "score": 0.30000000000000004,
+        "signals": {
+          "n_det": 23,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0006.png",
+        "score": 0.30000000000000004,
+        "signals": {
+          "n_det": 20,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0010.png",
+        "score": 0.30000000000000004,
+        "signals": {
+          "n_det": 3,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0011.png",
+        "score": 0.30000000000000004,
+        "signals": {
+          "n_det": 2,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0029.png",
+        "score": 0.30000000000000004,
+        "signals": {
+          "n_det": 22,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0028.png",
+        "score": 0.2,
+        "signals": {
+          "n_det": 7,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0030.png",
+        "score": 0.2,
+        "signals": {
+          "n_det": 20,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0007.png",
+        "score": 0.1,
+        "signals": {
+          "n_det": 21,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0004.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 18,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        }
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261224-171506_0020.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 8,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 1
+        }
+      }
+    ]
+  },
+  "prelabel": {
+    "model": "runs/detect/runs/train/wechat-yolo-v12-29imgs/weights/best.pt",
+    "high_conf": 0.7,
+    "conf": 0.25,
+    "done": 29,
+    "low_conf_boxes": 109,
+    "snap": true,
+    "chat_types": {
+      "group": 24,
+      "single": 5
+    },
+    "at": "2026-12-24T17:19:05"
+  },
+  "merge": {
+    "added": 29,
+    "skipped_duplicate": 0,
+    "rejected": [],
+    "files": [
+      "r01_00275_train_wx_20261224-171506_0001.png",
+      "r01_00276_train_wx_20261224-171506_0002.png",
+      "r01_00277_train_wx_20261224-171506_0003.png",
+      "r01_00278_train_wx_20261224-171506_0004.png",
+      "r01_00279_train_wx_20261224-171506_0005.png",
+      "r01_00280_train_wx_20261224-171506_0006.png",
+      "r01_00281_train_wx_20261224-171506_0007.png",
+      "r01_00282_train_wx_20261224-171506_0008.png",
+      "r01_00283_train_wx_20261224-171506_0009.png",
+      "r01_00284_train_wx_20261224-171506_0010.png",
+      "r01_00285_train_wx_20261224-171506_0011.png",
+      "r01_00286_train_wx_20261224-171506_0012.png",
+      "r01_00287_train_wx_20261224-171506_0013.png",
+      "r01_00288_train_wx_20261224-171506_0014.png",
+      "r01_00289_train_wx_20261224-171506_0015.png",
+      "r01_00290_train_wx_20261224-171506_0016.png",
+      "r01_00291_train_wx_20261224-171506_0017.png",
+      "r01_00292_train_wx_20261224-171506_0018.png",
+      "r01_00293_train_wx_20261224-171506_0020.png",
+      "r01_00294_train_wx_20261224-171506_0021.png",
+      "r01_00295_train_wx_20261224-171506_0022.png",
+      "r01_00296_train_wx_20261224-171506_0023.png",
+      "r01_00297_train_wx_20261224-171506_0024.png",
+      "r01_00298_train_wx_20261224-171506_0025.png",
+      "r01_00299_train_wx_20261224-171506_0026.png",
+      "r01_00300_train_wx_20261224-171506_0027.png",
+      "r01_00301_train_wx_20261224-171506_0028.png",
+      "r01_00302_train_wx_20261224-171506_0029.png",
+      "r01_00303_train_wx_20261224-171506_0030.png"
+    ],
+    "next_seq": 304,
+    "at": "2026-12-24T17:19:23"
+  },
+  "train": {
+    "out_dir": "/Users/mac/projects/wechat-yolo-training/runs/train/wechat-yolo-r01",
+    "epochs": 40,
+    "imgsz": 896,
+    "eval": {
+      "mAP50": 0.606317801662482,
+      "mAP50_95": 0.5700496628185898
+    },
+    "weights": "/Users/mac/projects/wechat-yolo-training/runs/train/wechat-yolo-r01/weights/best.pt",
+    "rollback_suggested": false,
+    "at": "2026-12-24T17:25:58"
+  }
+}

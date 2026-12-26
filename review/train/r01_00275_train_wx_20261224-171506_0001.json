@@ -1,0 +1,578 @@
+{
+  "version": "4.3.5",
+  "flags": {},
+  "checked": false,
+  "shapes": [
+    {
+      "label": "bubble_text",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          190.00011399999997,
+          730.4894100000001
+        ],
+        [
+          951.3337539999999,
+          730.4894100000001
+        ],
+        [
+          951.3337539999999,
+          929.488686
+        ],
+        [
+          190.00011399999997,
+          929.488686
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "bubble_text",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          189.99955100000003,
+          1536.064866
+        ],
+        [
+          953.426425,
+          1536.064866
+        ],
+        [
+          953.426425,
+          1735.064142
+        ],
+        [
+          189.99955100000003,
+          1735.064142
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "bubble_text",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          189.99955100000003,
+          273.17425800000007
+        ],
+        [
+          778.331173,
+          273.17425800000007
+        ],
+        [
+          778.331173,
+          404.17503000000005
+        ],
+        [
+          189.99955100000003,
+          404.17503000000005
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "avatar_other",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          35.999909,
+          1490.6273760000001
+        ],
+        [
+          162.000435,
+          1490.6273760000001
+        ],
+        [
+          162.000435,
+          1619.6281920000001
+        ],
+        [
+          35.999909,
+          1619.6281920000001
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "avatar_other",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          35.999909,
+          455.380968
+        ],
+        [
+          162.000435,
+          455.380968
+        ],
+        [
+          162.000435,
+          584.381784
+        ],
+        [
+          35.999909,
+          584.381784
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "bubble_text",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          189.999551,
+          1973.209938
+        ],
+        [
+          498.3152409999999,
+          1973.209938
+        ],
+        [
+          498.3152409999999,
+          2104.21071
+        ],
+        [
+          189.999551,
+          2104.21071
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "bubble_text",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          189.99955100000003,
+          501.1473179999999
+        ],
+        [
+          331.072713,
+          501.1473179999999
+        ],
+        [
+          331.072713,
+          632.1480899999999
+        ],
+        [
+          189.99955100000003,
+          632.1480899999999
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "bubble_text",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          190.00011400000002,
+          1165.975566
+        ],
+        [
+          724.872634,
+          1165.975566
+        ],
+        [
+          724.872634,
+          1296.976338
+        ],
+        [
+          190.00011400000002,
+          1296.976338
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "avatar_other",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          35.999909,
+          1120.94976
+        ],
+        [
+          162.000435,
+          1120.94976
+        ],
+        [
+          162.000435,
+          1249.950576
+        ],
+        [
+          35.999909,
+          1249.950576
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "name_label",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          198.000344,
+          442.398306
+        ],
+        [
+          390.90666400000003,
+          442.398306
+        ],
+        [
+          390.90666400000003,
+          500.587038
+        ],
+        [
+          198.000344,
+          500.587038
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "avatar_other",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          35.999909,
+          1928.5276079999999
+        ],
+        [
+          162.000435,
+          1928.5276079999999
+        ],
+        [
+          162.000435,
+          2057.528424
+        ],
+        [
+          35.999909,
+          2057.528424
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "avatar_other",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          35.999909,
+          685.2468
+        ],
+        [
+          162.000435,
+          685.2468
+        ],
+        [
+          162.000435,
+          814.247616
+        ],
+        [
+          35.999909,
+          814.247616
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "name_label",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          198.000344,
+          674.1130619999999
+        ],
+        [
+          346.52875200000005,
+          674.1130619999999
+        ],
+        [
+          346.52875200000005,
+          726.070506
+        ],
+        [
+          198.000344,
+          726.070506
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "name_label",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          198.000344,
+          1113.778176
+        ],
+        [
+          343.23182399999996,
+          1113.778176
+        ],
+        [
+          343.23182399999996,
+          1165.840368
+        ],
+        [
+          198.000344,
+          1165.840368
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "name_label",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          198.000344,
+          1919.934618
+        ],
+        [
+          345.778836,
+          1919.934618
+        ],
+        [
+          345.778836,
+          1970.825094
+        ],
+        [
+          198.000344,
+          1970.825094
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "name_label",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          198.000344,
+          1476.5899259999997
+        ],
+        [
+          391.64757199999997,
+          1476.5899259999997
+        ],
+        [
+          391.64757199999997,
+          1535.426634
+        ],
+        [
+          198.000344,
+          1535.426634
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "timestamp",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          444.72721199999995,
+          1374.785832
+        ],
+        [
+          681.272788,
+          1374.785832
+        ],
+        [
+          681.272788,
+          1435.8271200000001
+        ],
+        [
+          444.72721199999995,
+          1435.8271200000001
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "timestamp",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          443.044968,
+          1008.134946
+        ],
+        [
+          682.955032,
+          1008.134946
+        ],
+        [
+          682.955032,
+          1067.4734700000001
+        ],
+        [
+          443.044968,
+          1067.4734700000001
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "avatar_other",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          35.999909,
+          264.0015
+        ],
+        [
+          162.000435,
+          264.0015
+        ],
+        [
+          162.000435,
+          390.468876
+        ],
+        [
+          35.999909,
+          390.468876
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "timestamp",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          440.386482,
+          1816.2560219999998
+        ],
+        [
+          685.613518,
+          1816.2560219999998
+        ],
+        [
+          685.613518,
+          1871.068458
+        ],
+        [
+          440.386482,
+          1871.068458
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "title_bar",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          471.00016999999997,
+          172.001088
+        ],
+        [
+          649.000502,
+          172.001088
+        ],
+        [
+          649.000502,
+          223.99994400000003
+        ],
+        [
+          471.00016999999997,
+          223.99994400000003
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    }
+  ],
+  "imagePath": "r01_00275_train_wx_20261224-171506_0001.png",
+  "imageData": null,
+  "imageHeight": 2436,
+  "imageWidth": 1126
+}

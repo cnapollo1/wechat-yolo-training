@@ -1,0 +1,38 @@
+{
+  "version": "4.3.5",
+  "flags": {},
+  "checked": false,
+  "shapes": [
+    {
+      "label": "title_bar",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          391.000122,
+          151.00033200000001
+        ],
+        [
+          729.00055,
+          151.00033200000001
+        ],
+        [
+          729.00055,
+          245.0007
+        ],
+        [
+          391.000122,
+          245.0007
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    }
+  ],
+  "imagePath": "r01_00284_train_wx_20261224-171506_0010.png",
+  "imageData": null,
+  "imageHeight": 2436,
+  "imageWidth": 1126
+}

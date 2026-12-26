@@ -1,0 +1,119 @@
+{
+  "version": "4.3.5",
+  "flags": {},
+  "checked": false,
+  "shapes": [
+    {
+      "label": "bubble_text",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          189.99955099999994,
+          281.58211200000005
+        ],
+        [
+          980.8377690000001,
+          281.58211200000005
+        ],
+        [
+          980.8377690000001,
+          2026.810464
+        ],
+        [
+          189.99955099999994,
+          2026.810464
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "timestamp",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          497.51747,
+          2066.192058
+        ],
+        [
+          628.48253,
+          2066.192058
+        ],
+        [
+          628.48253,
+          2117.55999
+        ],
+        [
+          497.51747,
+          2117.55999
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "unread_badge",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          93.999606,
+          160.000134
+        ],
+        [
+          170.000102,
+          160.000134
+        ],
+        [
+          170.000102,
+          236.000898
+        ],
+        [
+          93.999606,
+          236.000898
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    },
+    {
+      "label": "title_bar",
+      "shape_type": "rectangle",
+      "flags": {},
+      "points": [
+        [
+          217.00046799999993,
+          171.99987000000002
+        ],
+        [
+          883.000192,
+          171.99987000000002
+        ],
+        [
+          883.000192,
+          224.999922
+        ],
+        [
+          217.00046799999993,
+          224.999922
+        ]
+      ],
+      "group_id": null,
+      "description": null,
+      "difficult": false,
+      "attributes": {}
+    }
+  ],
+  "imagePath": "wx_20261225-194747_0029.png",
+  "imageData": null,
+  "imageHeight": 2436,
+  "imageWidth": 1126
+}
