@@ -1,0 +1,887 @@
+New https://pypi.org/project/ultralytics/8.4.260 available 😃 Update with 'pip install -U ultralytics'
+Ultralytics 8.4.95 🚀 Python-3.14.10 torch-2.13.0 MPS (Apple M1 Pro)
+[34m[1mengine/trainer: [0magnostic_nms=False, amp=True, angle=1.0, augment=False, auto_augment=randaugment, batch=8, bgr=0.0, box=7.5, cache=False, cfg=None, classes=None, close_mosaic=10, cls=0.5, cls_pw=0.0, cls_remap=True, compile=False, conf=None, copy_paste=0.0, copy_paste_mode=flip, cos_lr=False, cutmix=0.0, data=/Users/mac/projects/wechat-yolo-training/rounds/round-05/wechat-round.yaml, degrees=0.0, deterministic=True, device=mps, dfl=1.5, dis=6.0, distill_model=None, dnn=False, dropout=0.0, dynamic=False, embed=None, end2end=None, epochs=40, erasing=0.4, exist_ok=True, fliplr=0.0, flipud=0.0, format=torchscript, fraction=1.0, freeze=None, hsv_h=0.015, hsv_s=0.7, hsv_v=0.4, imgsz=896, iou=0.7, keras=False, kobj=1.0, line_width=None, lr0=0.0005, lrf=0.01, mask_ratio=4, max_det=300, mixup=0.0, mode=train, model=/Users/mac/projects/wechat-yolo-training/runs/train/wechat-yolo-r04-5/weights/best.pt, momentum=0.937, mosaic=1.0, multi_scale=0.0, name=wechat-yolo-r05, nbs=64, nms=False, opset=None, optimize=False, optimizer=auto, overlap_mask=True, patience=20, perspective=0.0, plots=True, pose=12.0, pretrained=True, profile=False, project=/Users/mac/projects/wechat-yolo-training/runs/train, quantize=None, rect=False, resume=False, retina_masks=False, rle=1.0, save=True, save_conf=False, save_crop=False, save_dir=/Users/mac/projects/wechat-yolo-training/runs/train/wechat-yolo-r05, save_frames=False, save_json=False, save_period=-1, save_txt=False, scale=0.5, seed=0, shear=0.0, show=False, show_boxes=True, show_conf=True, show_labels=True, simplify=True, single_cls=False, source=None, split=val, stream_buffer=False, task=detect, time=None, tracker=tracktrack.yaml, translate=0.1, val=True, verbose=True, vid_stride=1, visualize=False, warmup_bias_lr=0.1, warmup_epochs=3.0, warmup_momentum=0.8, weight_decay=0.0005, workers=8, workspace=None
+
+                   from  n    params  module                                       arguments                     
+  0                  -1  1       464  ultralytics.nn.modules.conv.Conv             [3, 16, 3, 2]                 
+  1                  -1  1      4672  ultralytics.nn.modules.conv.Conv             [16, 32, 3, 2]                
+  2                  -1  1      7360  ultralytics.nn.modules.block.C2f             [32, 32, 1, True]             
+  3                  -1  1     18560  ultralytics.nn.modules.conv.Conv             [32, 64, 3, 2]                
+  4                  -1  2     49664  ultralytics.nn.modules.block.C2f             [64, 64, 2, True]             
+  5                  -1  1     73984  ultralytics.nn.modules.conv.Conv             [64, 128, 3, 2]               
+  6                  -1  2    197632  ultralytics.nn.modules.block.C2f             [128, 128, 2, True]           
+  7                  -1  1    295424  ultralytics.nn.modules.conv.Conv             [128, 256, 3, 2]              
+  8                  -1  1    460288  ultralytics.nn.modules.block.C2f             [256, 256, 1, True]           
+  9                  -1  1    164608  ultralytics.nn.modules.block.SPPF            [256, 256, 5]                 
+ 10                  -1  1         0  torch.nn.modules.upsampling.Upsample         [None, 2, 'nearest']          
+ 11             [-1, 6]  1         0  ultralytics.nn.modules.conv.Concat           [1]                           
+ 12                  -1  1    148224  ultralytics.nn.modules.block.C2f             [384, 128, 1]                 
+ 13                  -1  1         0  torch.nn.modules.upsampling.Upsample         [None, 2, 'nearest']          
+ 14             [-1, 4]  1         0  ultralytics.nn.modules.conv.Concat           [1]                           
+ 15                  -1  1     37248  ultralytics.nn.modules.block.C2f             [192, 64, 1]                  
+ 16                  -1  1     36992  ultralytics.nn.modules.conv.Conv             [64, 64, 3, 2]                
+ 17            [-1, 12]  1         0  ultralytics.nn.modules.conv.Concat           [1]                           
+ 18                  -1  1    123648  ultralytics.nn.modules.block.C2f             [192, 128, 1]                 
+ 19                  -1  1    147712  ultralytics.nn.modules.conv.Conv             [128, 128, 3, 2]              
+ 20             [-1, 9]  1         0  ultralytics.nn.modules.conv.Concat           [1]                           
+ 21                  -1  1    493056  ultralytics.nn.modules.block.C2f             [384, 256, 1]                 
+ 22        [15, 18, 21]  1    760282  ultralytics.nn.modules.head.Detect           [46, 16, None, [64, 128, 256]]
+Model summary: 130 layers, 3,019,818 parameters, 3,019,802 gradients, 8.2 GFLOPs
+
+Transferred 355/355 items from pretrained weights
+Freezing layer 'model.22.dfl.conv.weight'
+[34m[1mtrain: [0mFast image access ✅ (ping: 0.0±0.0 ms, read: 5887.5±1615.5 MB/s, size: 1019.7 KB)
+[K[34m[1mtrain: [0mScanning /Users/mac/projects/wechat-yolo-training/dataset/labels/train... 60 images, 0 backgrounds, 0 corrupt: 100% ━━━━━━━━━━━━ 60/60 921.0it/s 0.1s
+[34m[1mtrain: [0mNew cache created: /Users/mac/projects/wechat-yolo-training/dataset/labels/train.cache
+[34m[1mval: [0mFast image access ✅ (ping: 0.0±0.0 ms, read: 4864.6±1366.5 MB/s, size: 719.1 KB)
+[K[34m[1mval: [0mScanning /Users/mac/projects/wechat-yolo-training/dataset/labels/val.cache... 30 images, 0 backgrounds, 0 corrupt: 100% ━━━━━━━━━━━━ 30/30 15.7Mit/s 0.0s
+[34m[1moptimizer:[0m 'optimizer=auto' found, ignoring 'lr0=0.0005' and 'momentum=0.937' and determining best 'optimizer', 'lr0' and 'momentum' automatically... 
+[34m[1moptimizer:[0m AdamW(lr=0.0002, momentum=0.9) with parameter groups 57 weight(decay=0.0), 64 weight(decay=0.0005), 63 bias(decay=0.0)
+Plotting labels to /Users/mac/projects/wechat-yolo-training/runs/train/wechat-yolo-r05/labels.jpg... 
+Image sizes 896 train, 896 val
+Using 0 dataloader workers
+Logging results to [1m/Users/mac/projects/wechat-yolo-training/runs/train/wechat-yolo-r05[0m
+Starting training for 40 epochs...
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K       1/40      4.25G     0.5251      0.635     0.9289        117        896: 0% ──────────── 0/8  1.8s[K       1/40      4.25G     0.4317     0.5187     0.8716        146        896: 12% ━─────────── 1/8 3.4s/it 2.8s<23.5s[K       1/40      4.25G     0.3934     0.4711     0.8497        215        896: 25% ━━━───────── 2/8 2.0s/it 3.9s<12.1s[K       1/40      4.25G     0.3872     0.4595     0.8471        187        896: 37% ━━━━──────── 3/8 1.6s/it 4.9s<7.8s[K       1/40      4.25G     0.3814     0.4602     0.8492        153        896: 50% ━━━━━━────── 4/8 1.3s/it 5.9s<5.4s[K       1/40      4.25G     0.3832     0.4584     0.8416        187        896: 62% ━━━━━━━───── 5/8 1.2s/it 6.9s<3.7s[K       1/40      4.25G     0.3759      0.449     0.8357        201        896: 75% ━━━━━━━━━─── 6/8 1.1s/it 7.9s<2.3s[K       1/40      4.26G     0.3687     0.4623     0.8324         56        896: 87% ━━━━━━━━━━── 7/8 1.0s/it 8.8s<1.0s[K       1/40      4.26G     0.3687     0.4623     0.8324         56        896: 100% ━━━━━━━━━━━━ 8/8 1.1s/it 8.8s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.9s/it 1.2s<3.9s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.2s
+                   all         30        487      0.741      0.832      0.878      0.847
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K       2/40      4.26G     0.3606     0.4918     0.8259        191        896: 0% ──────────── 0/8  1.0s[K       2/40      4.26G     0.3442     0.4495     0.8303        207        896: 12% ━─────────── 1/8 2.5s/it 1.7s<17.5s[K       2/40      4.26G      0.339     0.4564     0.8317        198        896: 25% ━━━───────── 2/8 1.4s/it 2.5s<8.7s[K       2/40      4.26G     0.3412     0.4567     0.8403        156        896: 37% ━━━━──────── 3/8 1.1s/it 3.2s<5.7s[K       2/40      4.26G     0.3426     0.4698     0.8393        158        896: 50% ━━━━━━────── 4/8 1.0it/s 4.0s<3.9s[K       2/40      4.26G      0.347     0.4643     0.8385        239        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.7s<2.7s[K       2/40      4.26G     0.3485     0.4667      0.837        201        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.5s<1.7s[K       2/40      4.27G     0.3522     0.4645     0.8426         67        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.3s<0.8s[K       2/40      4.27G     0.3522     0.4645     0.8426         67        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.3s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.9s/it 1.2s<3.9s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.2s
+                   all         30        487      0.761      0.803      0.874      0.841
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K       3/40      4.26G     0.3704     0.4986     0.8579        165        896: 0% ──────────── 0/8  1.1s[K       3/40      4.26G     0.3673     0.4626     0.8407        255        896: 12% ━─────────── 1/8 2.5s/it 1.8s<17.8s[K       3/40      4.26G     0.3486     0.4276     0.8433        151        896: 25% ━━━───────── 2/8 1.4s/it 2.5s<8.5s[K       3/40      4.26G     0.3441      0.421     0.8427        206        896: 37% ━━━━──────── 3/8 1.2s/it 3.3s<5.8s[K       3/40      4.26G     0.3326     0.4043     0.8391        220        896: 50% ━━━━━━────── 4/8 1.0it/s 4.1s<4.0s[K       3/40      4.26G     0.3323     0.4043     0.8325        217        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.7s[K       3/40      4.26G     0.3451     0.4175     0.8422        153        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.6s<1.7s[K       3/40      4.27G     0.3438     0.4128     0.8392         94        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.3s<0.8s[K       3/40      4.27G     0.3438     0.4128     0.8392         94        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.3s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.1s
+                   all         30        487      0.732      0.806      0.871      0.838
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K       4/40      4.26G     0.3274     0.4026     0.8086        203        896: 0% ──────────── 0/8  1.1s[K       4/40      4.26G     0.3351     0.5143     0.8293        123        896: 12% ━─────────── 1/8 2.5s/it 1.8s<17.5s[K       4/40      4.26G     0.3523     0.5057     0.8413        155        896: 25% ━━━───────── 2/8 1.5s/it 2.6s<9.1s[K       4/40      4.26G      0.347     0.4656     0.8345        282        896: 37% ━━━━──────── 3/8 1.2s/it 3.3s<5.8s[K       4/40      4.26G     0.3468     0.4476     0.8264        258        896: 50% ━━━━━━────── 4/8 1.0s/it 4.1s<4.0s[K       4/40      4.26G     0.3519     0.4562     0.8268        250        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.9s<2.8s[K       4/40      4.26G     0.3405     0.4424     0.8261        199        896: 75% ━━━━━━━━━─── 6/8 1.1it/s 5.7s<1.8s[K       4/40      4.27G     0.3402     0.4473     0.8251         72        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.3s<0.8s[K       4/40      4.27G     0.3402     0.4473     0.8251         72        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.3s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.734      0.783      0.852      0.823
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K       5/40      4.26G     0.3316     0.3789     0.8061        193        896: 0% ──────────── 0/8  1.0s[K       5/40      4.26G     0.3504     0.4135     0.8192        180        896: 12% ━─────────── 1/8 2.5s/it 1.8s<17.8s[K       5/40      4.26G     0.3425     0.4262     0.8187        179        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<9.0s[K       5/40      4.26G      0.336     0.4181     0.8167        314        896: 37% ━━━━──────── 3/8 1.2s/it 3.3s<6.0s[K       5/40      4.26G     0.3474     0.4357       0.83        149        896: 50% ━━━━━━────── 4/8 1.0s/it 4.1s<4.1s[K       5/40      4.26G     0.3462     0.4412     0.8341        180        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.9s<2.8s[K       5/40      4.26G     0.3457     0.4314     0.8349        213        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.6s<1.7s[K       5/40      4.28G     0.3466     0.4264     0.8347        123        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 6.3s<0.8s[K       5/40      4.28G     0.3466     0.4264     0.8347        123        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.3s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.697      0.802      0.851      0.822
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K       6/40      4.26G     0.3235      0.456     0.7907        191        896: 0% ──────────── 0/8  1.0s[K       6/40      4.26G     0.3126     0.4399     0.8026        174        896: 12% ━─────────── 1/8 2.6s/it 1.7s<17.9s[K       6/40      4.26G     0.3123     0.4411     0.8065        153        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<8.8s[K       6/40      4.26G     0.3197     0.4439     0.8104        181        896: 37% ━━━━──────── 3/8 1.2s/it 3.2s<5.8s[K       6/40      4.26G     0.3172     0.4447     0.8097        182        896: 50% ━━━━━━────── 4/8 1.0s/it 4.0s<4.0s[K       6/40      4.26G     0.3256     0.4466     0.8132        198        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.7s[K       6/40      4.26G     0.3288     0.4361     0.8143        235        896: 75% ━━━━━━━━━─── 6/8 1.1it/s 5.5s<1.7s[K       6/40      4.28G     0.3239     0.4448     0.8134        127        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.3s<0.8s[K       6/40      4.28G     0.3239     0.4448     0.8134        127        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.3s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.746       0.77       0.88       0.85
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K       7/40      4.26G     0.3169     0.4403     0.8404        220        896: 0% ──────────── 0/8  1.0s[K       7/40      4.26G     0.3162      0.415     0.8324        251        896: 12% ━─────────── 1/8 2.8s/it 1.8s<19.3s[K       7/40      4.26G     0.3329     0.4328     0.8339        166        896: 25% ━━━───────── 2/8 1.5s/it 2.6s<9.3s[K       7/40      4.26G     0.3393     0.4334     0.8337        224        896: 37% ━━━━──────── 3/8 1.2s/it 3.4s<6.0s[K       7/40      4.26G     0.3425     0.4387     0.8369        177        896: 50% ━━━━━━────── 4/8 1.0s/it 4.1s<4.0s[K       7/40      4.26G     0.3423     0.4465     0.8424        149        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.9s<2.8s[K       7/40      4.26G     0.3328     0.4421     0.8348        201        896: 75% ━━━━━━━━━─── 6/8 1.1it/s 5.7s<1.8s[K       7/40      4.27G      0.342     0.4395     0.8324         95        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.4s<0.8s[K       7/40      4.27G      0.342     0.4395     0.8324         95        896: 100% ━━━━━━━━━━━━ 8/8 1.2it/s 6.4s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.8s/it 1.1s<3.8s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.1s
+                   all         30        487      0.814      0.749       0.86      0.831
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K       8/40      4.26G     0.3603     0.4671     0.8366        191        896: 0% ──────────── 0/8  1.0s[K       8/40      4.26G     0.3491     0.4446     0.8355        172        896: 12% ━─────────── 1/8 2.4s/it 1.7s<16.8s[K       8/40      4.26G     0.3496      0.436     0.8188        235        896: 25% ━━━───────── 2/8 1.4s/it 2.4s<8.6s[K       8/40      4.26G     0.3513     0.4442     0.8318        152        896: 37% ━━━━──────── 3/8 1.2s/it 3.2s<5.8s[K       8/40      4.26G     0.3463     0.4392     0.8316        180        896: 50% ━━━━━━────── 4/8 1.0it/s 4.0s<4.0s[K       8/40      4.26G     0.3492     0.4346     0.8321        181        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.8s[K       8/40      4.26G     0.3445     0.4236     0.8285        210        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.5s<1.7s[K       8/40      4.28G     0.3429     0.4224     0.8258        130        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.3s<0.8s[K       8/40      4.28G     0.3429     0.4224     0.8258        130        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.3s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.9s/it 1.2s<3.9s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.2s
+                   all         30        487      0.812      0.753      0.871      0.841
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K       9/40      4.26G     0.3628     0.4368      0.816        165        896: 0% ──────────── 0/8  1.0s[K       9/40      4.26G     0.3623     0.4192     0.8243        193        896: 12% ━─────────── 1/8 2.4s/it 1.7s<16.7s[K       9/40      4.26G     0.3664      0.435      0.836        136        896: 25% ━━━───────── 2/8 1.4s/it 2.4s<8.5s[K       9/40      4.26G     0.3645     0.4229     0.8393        164        896: 37% ━━━━──────── 3/8 1.2s/it 3.2s<5.8s[K       9/40      4.26G     0.3595     0.4271     0.8362        191        896: 50% ━━━━━━────── 4/8 1.0s/it 4.0s<4.1s[K       9/40      4.26G     0.3571     0.4275     0.8317        164        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.8s[K       9/40      4.26G     0.3545     0.4272     0.8315        239        896: 75% ━━━━━━━━━─── 6/8 1.1it/s 5.6s<1.8s[K       9/40      4.28G      0.353      0.424     0.8326        112        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.3s<0.8s[K       9/40      4.28G      0.353      0.424     0.8326        112        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.3s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.1s
+                   all         30        487      0.819      0.753      0.882      0.855
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      10/40      4.26G     0.2957     0.3946     0.8408        146        896: 0% ──────────── 0/8  1.0s[K      10/40      4.26G       0.32     0.3851     0.8408        241        896: 12% ━─────────── 1/8 2.5s/it 1.7s<17.3s[K      10/40      4.26G     0.3446     0.4342     0.8626        146        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<9.0s[K      10/40      4.26G     0.3457     0.4184     0.8543        207        896: 37% ━━━━──────── 3/8 1.2s/it 3.2s<5.8s[K      10/40      4.26G     0.3439     0.4105     0.8471        235        896: 50% ━━━━━━────── 4/8 1.0s/it 4.1s<4.2s[K      10/40      4.26G      0.342     0.4103     0.8427        191        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.8s[K      10/40      4.26G     0.3375     0.4074     0.8349        209        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.5s<1.7s[K      10/40      4.27G      0.338     0.4015      0.834         77        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 6.2s<0.8s[K      10/40      4.27G      0.338     0.4015      0.834         77        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.2s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.6s/it 1.1s<3.6s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.0s
+                   all         30        487      0.827      0.757      0.871      0.843
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      11/40      4.26G     0.4284     0.5336     0.8638        120        896: 0% ──────────── 0/8  0.9s[K      11/40      4.26G     0.4052      0.481      0.835        260        896: 12% ━─────────── 1/8 2.5s/it 1.6s<17.4s[K      11/40      4.26G     0.3831     0.4712     0.8374        165        896: 25% ━━━───────── 2/8 1.5s/it 2.4s<9.0s[K      11/40      4.26G     0.3764       0.46     0.8349        219        896: 37% ━━━━──────── 3/8 1.2s/it 3.2s<5.9s[K      11/40      4.26G     0.3679     0.4488     0.8377        150        896: 50% ━━━━━━────── 4/8 1.0s/it 3.9s<4.0s[K      11/40      4.26G     0.3633      0.446       0.84        194        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.7s<2.8s[K      11/40      4.26G     0.3678     0.4575      0.841        137        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.4s<1.7s[K      11/40      4.28G     0.3693     0.4572     0.8395        101        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.2s<0.8s[K      11/40      4.28G     0.3693     0.4572     0.8395        101        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.2s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.8s/it 1.1s<3.8s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.861      0.751      0.869       0.84
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      12/40      4.26G     0.3222     0.4067     0.7908        215        896: 0% ──────────── 0/8  0.9s[K      12/40      4.26G     0.3127     0.4067     0.8202        188        896: 12% ━─────────── 1/8 2.5s/it 1.7s<17.4s[K      12/40      4.26G     0.3261     0.4458     0.8191        165        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<9.0s[K      12/40      4.26G     0.3375     0.4418     0.8179        182        896: 37% ━━━━──────── 3/8 1.2s/it 3.2s<5.9s[K      12/40      4.26G     0.3437      0.436      0.821        176        896: 50% ━━━━━━────── 4/8 1.0s/it 4.0s<4.1s[K      12/40      4.26G     0.3555     0.4626     0.8314        105        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.8s[K      12/40      4.26G     0.3517     0.4492      0.831        210        896: 75% ━━━━━━━━━─── 6/8 1.1it/s 5.6s<1.7s[K      12/40      4.28G     0.3542     0.4407     0.8279        135        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.3s<0.8s[K      12/40      4.28G     0.3542     0.4407     0.8279        135        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.3s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.879      0.747      0.842      0.812
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      13/40      4.26G     0.3038     0.3319     0.8192        247        896: 0% ──────────── 0/8  1.0s[K      13/40      4.26G      0.306     0.3568     0.8186        151        896: 12% ━─────────── 1/8 2.6s/it 1.7s<18.0s[K      13/40      4.26G     0.3104     0.3814     0.8223        204        896: 25% ━━━───────── 2/8 1.6s/it 2.5s<9.3s[K      13/40      4.26G     0.3384     0.4123     0.8279        161        896: 37% ━━━━──────── 3/8 1.2s/it 3.3s<5.8s[K      13/40      4.26G     0.3406     0.4062     0.8278        223        896: 50% ━━━━━━────── 4/8 1.0s/it 4.1s<4.1s[K      13/40      4.26G     0.3406     0.4045     0.8275        156        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.7s[K      13/40      4.26G     0.3401      0.402     0.8252        222        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.6s<1.7s[K      13/40      4.27G     0.3432     0.4093     0.8267         71        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.3s<0.8s[K      13/40      4.27G     0.3432     0.4093     0.8267         71        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.3s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.6s/it 1.1s<3.6s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.879       0.75      0.844      0.816
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      14/40      4.26G     0.3262     0.4368     0.8208        163        896: 0% ──────────── 0/8  1.0s[K      14/40      4.26G     0.3103     0.3916     0.8212        164        896: 12% ━─────────── 1/8 2.5s/it 1.7s<17.7s[K      14/40      4.26G     0.3219      0.418      0.821        135        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<9.0s[K      14/40      4.26G     0.3237     0.4129     0.8206        232        896: 37% ━━━━──────── 3/8 1.1s/it 3.2s<5.7s[K      14/40      4.26G     0.3213     0.4016     0.8185        180        896: 50% ━━━━━━────── 4/8 1.0it/s 4.0s<4.0s[K      14/40      4.26G     0.3292     0.4056     0.8192        229        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.8s[K      14/40      4.26G     0.3326     0.4118     0.8257        121        896: 75% ━━━━━━━━━─── 6/8 1.1it/s 5.6s<1.8s[K      14/40      4.28G     0.3328     0.4233     0.8337         64        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.3s<0.8s[K      14/40      4.28G     0.3328     0.4233     0.8337         64        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.3s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.883      0.753      0.864      0.836
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      15/40      4.26G     0.3376     0.3724     0.7927        218        896: 0% ──────────── 0/8  1.0s[K      15/40      4.26G     0.3454      0.394     0.8165        195        896: 12% ━─────────── 1/8 2.6s/it 1.8s<18.5s[K      15/40      4.26G      0.344     0.3933     0.8226        163        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<9.1s[K      15/40      4.26G     0.3455     0.3952     0.8175        173        896: 37% ━━━━──────── 3/8 1.2s/it 3.3s<5.8s[K      15/40      4.26G      0.345     0.3999     0.8196        163        896: 50% ━━━━━━────── 4/8 1.0it/s 4.0s<4.0s[K      15/40      4.26G     0.3475     0.4031      0.825        181        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.8s[K      15/40      4.26G     0.3474     0.4005     0.8264        180        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.6s<1.7s[K      15/40      4.27G     0.3452     0.4046     0.8234        119        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 6.2s<0.8s[K      15/40      4.27G     0.3452     0.4046     0.8234        119        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.2s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.8s/it 1.1s<3.8s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.892      0.757      0.865      0.839
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      16/40      4.26G     0.3336     0.3907     0.8813        158        896: 0% ──────────── 0/8  1.0s[K      16/40      4.26G     0.3224     0.4164     0.8378        198        896: 12% ━─────────── 1/8 2.5s/it 1.7s<17.3s[K      16/40      4.26G     0.3121     0.4086     0.8253        160        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<9.2s[K      16/40      4.26G     0.3176      0.414     0.8397        156        896: 37% ━━━━──────── 3/8 1.2s/it 3.3s<5.9s[K      16/40      4.26G     0.3123     0.3979     0.8346        253        896: 50% ━━━━━━────── 4/8 1.0s/it 4.1s<4.2s[K      16/40      4.26G     0.3192     0.4083     0.8367        153        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.8s[K      16/40      4.26G     0.3197     0.4062     0.8425        134        896: 75% ━━━━━━━━━─── 6/8 1.1it/s 5.6s<1.8s[K      16/40      4.27G     0.3182     0.3989     0.8399        120        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.4s<0.8s[K      16/40      4.27G     0.3182     0.3989     0.8399        120        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.4s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.8s/it 1.1s<3.8s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.1s
+                   all         30        487      0.882      0.758       0.87      0.845
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      17/40      4.26G     0.3149     0.3532     0.8294        267        896: 0% ──────────── 0/8  1.0s[K      17/40      4.26G      0.331     0.4143     0.8303        232        896: 12% ━─────────── 1/8 2.7s/it 1.8s<19.1s[K      17/40      4.26G     0.3312     0.4046     0.8249        241        896: 25% ━━━───────── 2/8 1.6s/it 2.6s<9.5s[K      17/40      4.26G     0.3204     0.4079     0.8216        142        896: 37% ━━━━──────── 3/8 1.2s/it 3.3s<5.9s[K      17/40      4.26G      0.317     0.4143     0.8235        211        896: 50% ━━━━━━────── 4/8 1.0s/it 4.2s<4.2s[K      17/40      4.26G     0.3217     0.4054     0.8207        235        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.9s<2.8s[K      17/40      4.26G     0.3273     0.4098     0.8299        185        896: 75% ━━━━━━━━━─── 6/8 1.1it/s 5.7s<1.8s[K      17/40      4.27G     0.3377     0.4405     0.8385         57        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.4s<0.8s[K      17/40      4.27G     0.3377     0.4405     0.8385         57        896: 100% ━━━━━━━━━━━━ 8/8 1.2it/s 6.4s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.8s/it 1.1s<3.8s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.1s
+                   all         30        487      0.918      0.724      0.886       0.86
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      18/40      4.26G     0.3184     0.3968     0.8342        186        896: 0% ──────────── 0/8  1.0s[K      18/40      4.26G     0.3318     0.3974     0.8285        214        896: 12% ━─────────── 1/8 2.4s/it 1.7s<17.0s[K      18/40      4.26G     0.3249     0.3988     0.8276        169        896: 25% ━━━───────── 2/8 1.5s/it 2.6s<9.2s[K      18/40      4.26G     0.3369     0.4181     0.8314        132        896: 37% ━━━━──────── 3/8 1.2s/it 3.3s<5.8s[K      18/40      4.26G     0.3428      0.414     0.8343        197        896: 50% ━━━━━━────── 4/8 1.0it/s 4.0s<4.0s[K      18/40      4.26G     0.3385     0.4164     0.8329        234        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.8s[K      18/40      4.27G     0.3334     0.4104     0.8293        246        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.6s<1.7s[K      18/40      4.28G     0.3287     0.4076     0.8266        120        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 6.2s<0.8s[K      18/40      4.28G     0.3287     0.4076     0.8266        120        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.2s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.9s/it 1.2s<3.9s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.2s
+                   all         30        487      0.923      0.719      0.885      0.861
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      19/40      4.26G      0.353     0.4036     0.8107        271        896: 0% ──────────── 0/8  1.0s[K      19/40      4.26G     0.3494      0.396     0.8144        210        896: 12% ━─────────── 1/8 2.5s/it 1.7s<17.3s[K      19/40      4.26G     0.3509     0.4237     0.8318        120        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<8.7s[K      19/40      4.26G     0.3464     0.4115     0.8232        260        896: 37% ━━━━──────── 3/8 1.1s/it 3.2s<5.7s[K      19/40      4.26G      0.339     0.3996     0.8173        295        896: 50% ━━━━━━────── 4/8 1.0it/s 4.0s<4.0s[K      19/40      4.27G     0.3376     0.3954     0.8223        201        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.8s[K      19/40      4.27G     0.3319     0.3875     0.8191        216        896: 75% ━━━━━━━━━─── 6/8 1.1it/s 5.5s<1.7s[K      19/40      4.28G      0.338     0.3943     0.8225         69        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.2s<0.8s[K      19/40      4.28G      0.338     0.3943     0.8225         69        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.2s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.933       0.71      0.883      0.855
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      20/40      4.26G     0.3392     0.3862     0.8371        191        896: 0% ──────────── 0/8  1.0s[K      20/40      4.26G     0.3367     0.3762     0.8314        179        896: 12% ━─────────── 1/8 2.4s/it 1.7s<16.7s[K      20/40      4.26G      0.354     0.3975     0.8355        164        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<9.0s[K      20/40      4.26G     0.3472      0.416     0.8453        145        896: 37% ━━━━──────── 3/8 1.2s/it 3.3s<5.9s[K      20/40      4.26G     0.3457     0.4193     0.8415        185        896: 50% ━━━━━━────── 4/8 1.0s/it 4.0s<4.0s[K      20/40      4.26G     0.3382     0.4067     0.8413        204        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.7s[K      20/40      4.26G     0.3323        0.4      0.835        142        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.5s<1.7s[K      20/40      4.27G     0.3271     0.3901     0.8303        124        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 6.2s<0.8s[K      20/40      4.27G     0.3271     0.3901     0.8303        124        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.2s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.932       0.71      0.883      0.852
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      21/40      4.26G     0.3675     0.4391     0.8717        137        896: 0% ──────────── 0/8  1.0s[K      21/40      4.26G     0.3278     0.3942     0.8409        224        896: 12% ━─────────── 1/8 2.5s/it 1.7s<17.2s[K      21/40      4.26G     0.3321     0.3978     0.8344        229        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<9.1s[K      21/40      4.27G     0.3264     0.3966     0.8256        204        896: 37% ━━━━──────── 3/8 1.2s/it 3.3s<5.9s[K      21/40      4.27G     0.3194     0.3851     0.8249        272        896: 50% ━━━━━━────── 4/8 1.0s/it 4.1s<4.1s[K      21/40      4.27G     0.3309     0.3933      0.829        176        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.8s[K      21/40      4.27G     0.3369     0.3926      0.828        210        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.6s<1.7s[K      21/40      4.28G     0.3292     0.3928     0.8248        106        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.4s<0.8s[K      21/40      4.28G     0.3292     0.3928     0.8248        106        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.4s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.8s/it 1.1s<3.8s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.943      0.701      0.882      0.851
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      22/40      4.26G     0.2992      0.393     0.8057        201        896: 0% ──────────── 0/8  1.0s[K      22/40      4.26G     0.3151     0.3963     0.8102        182        896: 12% ━─────────── 1/8 2.5s/it 1.7s<17.7s[K      22/40      4.26G     0.3161     0.3839      0.809        184        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<8.9s[K      22/40      4.26G     0.3163     0.3689     0.8101        272        896: 37% ━━━━──────── 3/8 1.1s/it 3.2s<5.7s[K      22/40      4.26G     0.3177     0.3763     0.8107        112        896: 50% ━━━━━━────── 4/8 1.0it/s 3.9s<3.9s[K      22/40      4.26G     0.3167     0.3719     0.8081        203        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.7s<2.7s[K      22/40      4.26G     0.3182     0.3737     0.8119        193        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.4s<1.7s[K      22/40      4.28G     0.3195     0.3749     0.8095         84        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 6.1s<0.8s[K      22/40      4.28G     0.3195     0.3749     0.8095         84        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.1s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.949        0.7      0.884      0.854
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      23/40      4.26G     0.2851     0.3642     0.8276        161        896: 0% ──────────── 0/8  1.0s[K      23/40      4.26G     0.3145     0.3933     0.8322        158        896: 12% ━─────────── 1/8 2.5s/it 1.8s<17.3s[K      23/40      4.26G     0.3133     0.3867     0.8336        161        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<9.1s[K      23/40      4.26G     0.3208     0.3883     0.8309        258        896: 37% ━━━━──────── 3/8 1.2s/it 3.3s<5.8s[K      23/40      4.26G     0.3307     0.3958     0.8363        165        896: 50% ━━━━━━────── 4/8 1.0it/s 4.0s<4.0s[K      23/40      4.26G     0.3275     0.3923     0.8313        250        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.7s[K      23/40      4.26G     0.3385     0.4032     0.8308        186        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.6s<1.7s[K      23/40      4.27G      0.334     0.4021     0.8293        146        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 6.2s<0.8s[K      23/40      4.27G      0.334     0.4021     0.8293        146        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.2s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.937      0.707      0.881      0.852
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      24/40      4.26G      0.352     0.3974     0.8279        133        896: 0% ──────────── 0/8  1.0s[K      24/40      4.26G      0.348     0.3784     0.8232        225        896: 12% ━─────────── 1/8 2.5s/it 1.7s<17.3s[K      24/40      4.26G     0.3521     0.3938     0.8305        175        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<9.2s[K      24/40      4.26G     0.3404     0.3885     0.8288        176        896: 37% ━━━━──────── 3/8 1.1s/it 3.2s<5.7s[K      24/40      4.26G     0.3433     0.3965     0.8272        248        896: 50% ━━━━━━────── 4/8 1.0it/s 4.0s<4.0s[K      24/40      4.26G     0.3321     0.3858     0.8246        184        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.8s[K      24/40      4.26G     0.3258     0.3793     0.8228        175        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.5s<1.7s[K      24/40      4.28G     0.3305     0.3898     0.8301         57        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 6.2s<0.8s[K      24/40      4.28G     0.3305     0.3898     0.8301         57        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.2s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.8s/it 1.1s<3.8s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.941      0.706       0.88      0.854
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      25/40      4.26G     0.3432      0.411     0.8227        217        896: 0% ──────────── 0/8  0.9s[K      25/40      4.26G     0.3511     0.4186     0.8315        204        896: 12% ━─────────── 1/8 2.4s/it 1.7s<16.9s[K      25/40      4.26G     0.3397     0.4154     0.8361        135        896: 25% ━━━───────── 2/8 1.5s/it 2.4s<8.8s[K      25/40      4.27G     0.3355     0.4044     0.8292        278        896: 37% ━━━━──────── 3/8 1.1s/it 3.2s<5.7s[K      25/40      4.27G     0.3432     0.4114     0.8339        158        896: 50% ━━━━━━────── 4/8 1.0it/s 3.9s<4.0s[K      25/40      4.27G     0.3457     0.4057     0.8323        178        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.7s<2.7s[K      25/40      4.27G     0.3596     0.4107     0.8306        221        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.5s<1.7s[K      25/40      4.28G     0.3517     0.4227      0.829         81        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 6.1s<0.8s[K      25/40      4.28G     0.3517     0.4227      0.829         81        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.1s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.6s/it 1.1s<3.6s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.0s
+                   all         30        487      0.936      0.698       0.88      0.855
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      26/40      4.26G     0.3131      0.363     0.8431        184        896: 0% ──────────── 0/8  1.0s[K      26/40      4.26G     0.3181     0.3632     0.8252        205        896: 12% ━─────────── 1/8 2.5s/it 1.8s<17.3s[K      26/40      4.26G     0.3084     0.3608      0.814        200        896: 25% ━━━───────── 2/8 1.5s/it 2.6s<9.0s[K      26/40      4.26G       0.32     0.3726     0.8196        207        896: 37% ━━━━──────── 3/8 1.2s/it 3.4s<6.0s[K      26/40      4.26G     0.3193     0.3671     0.8167        227        896: 50% ━━━━━━────── 4/8 1.0s/it 4.1s<4.1s[K      26/40      4.26G     0.3176     0.3649     0.8168        205        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.9s<2.7s[K      26/40      4.26G      0.317     0.3667     0.8194        256        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.6s<1.7s[K      26/40      4.28G      0.313     0.3691     0.8216         83        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.3s<0.8s[K      26/40      4.28G      0.313     0.3691     0.8216         83        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.3s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.942      0.695       0.88      0.858
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      27/40      4.26G     0.3277     0.3555     0.7979        255        896: 0% ──────────── 0/8  1.0s[K      27/40      4.26G     0.3222     0.3786      0.802        185        896: 12% ━─────────── 1/8 2.5s/it 1.7s<17.4s[K      27/40      4.26G     0.3139     0.3692     0.8032        211        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<9.1s[K      27/40      4.26G      0.311     0.3707      0.806        203        896: 37% ━━━━──────── 3/8 1.1s/it 3.3s<5.7s[K      27/40      4.26G     0.3092      0.366     0.8039        223        896: 50% ━━━━━━────── 4/8 1.0s/it 4.0s<4.0s[K      27/40      4.26G     0.3167     0.3708     0.8104        199        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.9s<2.8s[K      27/40      4.26G     0.3256     0.3724     0.8116        252        896: 75% ━━━━━━━━━─── 6/8 1.1it/s 5.6s<1.8s[K      27/40      4.27G     0.3286     0.3722      0.814        109        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.3s<0.8s[K      27/40      4.27G     0.3286     0.3722      0.814        109        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.3s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.941      0.696      0.879      0.856
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      28/40      4.26G     0.3065     0.3944     0.8317        185        896: 0% ──────────── 0/8  1.0s[K      28/40      4.26G     0.3655     0.4142      0.856        145        896: 12% ━─────────── 1/8 2.4s/it 1.7s<16.7s[K      28/40      4.26G     0.3534     0.3912     0.8504        213        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<8.7s[K      28/40      4.26G     0.3437     0.3869      0.855        138        896: 37% ━━━━──────── 3/8 1.1s/it 3.2s<5.6s[K      28/40      4.26G     0.3406     0.3956     0.8575        165        896: 50% ━━━━━━────── 4/8 1.0it/s 4.0s<3.9s[K      28/40      4.26G     0.3383     0.3939     0.8507        205        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.7s<2.7s[K      28/40      4.26G     0.3305     0.3873     0.8439        245        896: 75% ━━━━━━━━━─── 6/8 1.1it/s 5.5s<1.7s[K      28/40      4.29G     0.3291     0.3884     0.8406        115        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.2s<0.8s[K      28/40      4.29G     0.3291     0.3884     0.8406        115        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.2s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.945      0.696      0.881      0.852
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      29/40      4.29G     0.2841     0.3676     0.8264        217        896: 0% ──────────── 0/8  1.0s[K      29/40      4.29G      0.312     0.3687     0.8234        226        896: 12% ━─────────── 1/8 2.4s/it 1.7s<16.8s[K      29/40      4.26G     0.3314      0.384     0.8231        230        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<8.9s[K      29/40      4.26G     0.3297     0.3832     0.8175        201        896: 37% ━━━━──────── 3/8 1.1s/it 3.2s<5.7s[K      29/40      4.26G     0.3234     0.3831     0.8177        199        896: 50% ━━━━━━────── 4/8 1.0s/it 4.0s<4.0s[K      29/40      4.26G      0.327     0.3853      0.814        161        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.7s[K      29/40      4.26G     0.3216     0.3822     0.8121        200        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.6s<1.7s[K      29/40      4.27G     0.3243     0.3848     0.8139        102        896: 87% ━━━━━━━━━━── 7/8 1.2it/s 6.3s<0.8s[K      29/40      4.27G     0.3243     0.3848     0.8139        102        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.3s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.1s
+                   all         30        487      0.951      0.694      0.881      0.852
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      30/40      4.26G     0.3503     0.4245     0.8045        233        896: 0% ──────────── 0/8  1.0s[K      30/40      4.26G     0.3275     0.3844     0.8102        206        896: 12% ━─────────── 1/8 2.5s/it 1.7s<17.6s[K      30/40      4.26G     0.3175     0.3779     0.8152        192        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<9.1s[K      30/40      4.26G     0.3252      0.374     0.8201        213        896: 37% ━━━━──────── 3/8 1.2s/it 3.3s<5.8s[K      30/40      4.26G     0.3227     0.3706     0.8223        181        896: 50% ━━━━━━────── 4/8 1.0it/s 4.0s<4.0s[K      30/40      4.26G      0.321      0.366     0.8246        185        896: 62% ━━━━━━━───── 5/8 1.1it/s 4.8s<2.8s[K      30/40      4.26G     0.3168     0.3666     0.8227        228        896: 75% ━━━━━━━━━─── 6/8 1.1it/s 5.6s<1.7s[K      30/40      4.27G     0.3317     0.3723     0.8336         63        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 6.2s<0.8s[K      30/40      4.27G     0.3317     0.3723     0.8336         63        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.2s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.949      0.695      0.882      0.854
+Closing dataloader mosaic
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      31/40      4.26G     0.3254     0.4002     0.8538        100        896: 0% ──────────── 0/8  0.9s[K      31/40      4.26G     0.3144     0.4176     0.8187         88        896: 12% ━─────────── 1/8 2.4s/it 1.6s<16.7s[K      31/40      4.26G     0.3319     0.4345     0.8178        113        896: 25% ━━━───────── 2/8 1.4s/it 2.3s<8.4s[K      31/40      4.26G     0.3342     0.4243     0.8239         97        896: 37% ━━━━──────── 3/8 1.1s/it 3.1s<5.5s[K      31/40      4.26G     0.3399     0.4192     0.8221         96        896: 50% ━━━━━━────── 4/8 1.1it/s 3.7s<3.7s[K      31/40      4.26G      0.344     0.4184     0.8224         94        896: 62% ━━━━━━━───── 5/8 1.2it/s 4.4s<2.5s[K      31/40      4.26G     0.3425     0.4196     0.8215         86        896: 75% ━━━━━━━━━─── 6/8 1.3it/s 5.1s<1.6s[K      31/40      4.27G     0.3365     0.4222     0.8169         54        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 5.8s<0.8s[K      31/40      4.27G     0.3365     0.4222     0.8169         54        896: 100% ━━━━━━━━━━━━ 8/8 1.4it/s 5.8s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.944      0.694      0.884      0.855
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      32/40      4.26G     0.3709     0.5021     0.8309         94        896: 0% ──────────── 0/8  1.0s[K      32/40      4.26G     0.3579     0.4532     0.8337         90        896: 12% ━─────────── 1/8 2.3s/it 1.7s<16.4s[K      32/40      4.26G     0.3533     0.4297     0.8356         95        896: 25% ━━━───────── 2/8 1.4s/it 2.4s<8.3s[K      32/40      4.26G     0.3424     0.4124     0.8309        125        896: 37% ━━━━──────── 3/8 1.1s/it 3.1s<5.3s[K      32/40      4.26G     0.3274     0.4054     0.8289         94        896: 50% ━━━━━━────── 4/8 1.1it/s 3.8s<3.8s[K      32/40      4.26G     0.3336     0.4256      0.831         68        896: 62% ━━━━━━━───── 5/8 1.2it/s 4.5s<2.6s[K      32/40      4.26G     0.3324     0.4237     0.8302        108        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.3s<1.6s[K      32/40      4.27G     0.3387     0.4273     0.8332         47        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 5.9s<0.7s[K      32/40      4.27G     0.3387     0.4273     0.8332         47        896: 100% ━━━━━━━━━━━━ 8/8 1.4it/s 5.9s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.8s/it 1.1s<3.8s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.922      0.709      0.866      0.837
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      33/40      4.26G     0.3211     0.3849     0.8679        105        896: 0% ──────────── 0/8  0.9s[K      33/40      4.26G     0.3335     0.4016     0.8465         97        896: 12% ━─────────── 1/8 2.2s/it 1.6s<15.4s[K      33/40      4.26G     0.3333     0.3983     0.8215        112        896: 25% ━━━───────── 2/8 1.3s/it 2.3s<7.9s[K      33/40      4.26G     0.3463     0.4245     0.8337         93        896: 37% ━━━━──────── 3/8 1.1s/it 3.0s<5.3s[K      33/40      4.26G      0.355     0.4319     0.8255         81        896: 50% ━━━━━━────── 4/8 1.1it/s 3.7s<3.7s[K      33/40      4.26G     0.3427     0.4239     0.8197        118        896: 62% ━━━━━━━───── 5/8 1.2it/s 4.4s<2.5s[K      33/40      4.26G     0.3363     0.4211     0.8204         95        896: 75% ━━━━━━━━━─── 6/8 1.3it/s 5.1s<1.6s[K      33/40      4.27G     0.3513     0.4403     0.8278         36        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 5.8s<0.8s[K      33/40      4.27G     0.3513     0.4403     0.8278         36        896: 100% ━━━━━━━━━━━━ 8/8 1.4it/s 5.8s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.8s/it 1.1s<3.8s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.1s
+                   all         30        487      0.921       0.71      0.865      0.835
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      34/40      4.26G     0.3498     0.3808     0.7826        108        896: 0% ──────────── 0/8  1.0s[K      34/40      4.26G     0.3307     0.3929     0.7996         78        896: 12% ━─────────── 1/8 2.5s/it 1.7s<17.6s[K      34/40      4.26G     0.3217     0.3861     0.8181         97        896: 25% ━━━───────── 2/8 1.5s/it 2.5s<8.9s[K      34/40      4.26G     0.3154     0.3768      0.806        122        896: 37% ━━━━──────── 3/8 1.1s/it 3.2s<5.5s[K      34/40      4.26G     0.3255     0.4111     0.8195         70        896: 50% ━━━━━━────── 4/8 1.0it/s 3.9s<3.9s[K      34/40      4.26G     0.3246     0.4072     0.8163        118        896: 62% ━━━━━━━───── 5/8 1.2it/s 4.6s<2.6s[K      34/40      4.26G      0.327     0.4208     0.8165         80        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.3s<1.6s[K      34/40      4.27G     0.3188     0.4073     0.8181         60        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 6.0s<0.8s[K      34/40      4.27G     0.3188     0.4073     0.8181         60        896: 100% ━━━━━━━━━━━━ 8/8 1.3it/s 6.0s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.7s/it 1.1s<3.7s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.917      0.707      0.864      0.832
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      35/40      4.26G     0.3073     0.3874     0.8405         96        896: 0% ──────────── 0/8  0.9s[K      35/40      4.26G     0.2916     0.3899     0.8427         92        896: 12% ━─────────── 1/8 2.3s/it 1.6s<16.3s[K      35/40      4.26G     0.3048     0.3985      0.828         97        896: 25% ━━━───────── 2/8 1.4s/it 2.3s<8.2s[K      35/40      4.26G      0.335     0.4432     0.8607         62        896: 37% ━━━━──────── 3/8 1.1s/it 3.0s<5.3s[K      35/40      4.26G     0.3266     0.4205     0.8475        118        896: 50% ━━━━━━────── 4/8 1.1it/s 3.7s<3.7s[K      35/40      4.26G     0.3302     0.4362     0.8563         71        896: 62% ━━━━━━━───── 5/8 1.2it/s 4.4s<2.6s[K      35/40      4.26G     0.3262     0.4227     0.8502        104        896: 75% ━━━━━━━━━─── 6/8 1.2it/s 5.1s<1.6s[K      35/40      4.27G     0.3267     0.4199      0.848         64        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 5.8s<0.8s[K      35/40      4.27G     0.3267     0.4199      0.848         64        896: 100% ━━━━━━━━━━━━ 8/8 1.4it/s 5.8s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.8s/it 1.1s<3.8s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.1s
+                   all         30        487      0.846      0.754      0.864      0.831
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      36/40      4.26G     0.3037     0.4657     0.8519         94        896: 0% ──────────── 0/8  1.0s[K      36/40      4.26G     0.2968     0.4306     0.8168        121        896: 12% ━─────────── 1/8 2.3s/it 1.7s<16.2s[K      36/40      4.26G     0.3202     0.4169     0.8304        104        896: 25% ━━━───────── 2/8 1.4s/it 2.4s<8.7s[K      36/40      4.26G     0.3106     0.4123     0.8254         77        896: 37% ━━━━──────── 3/8 1.1s/it 3.1s<5.4s[K      36/40      4.26G     0.3194     0.4114     0.8301        104        896: 50% ━━━━━━────── 4/8 1.0it/s 3.9s<3.8s[K      36/40      4.26G     0.3216     0.4101     0.8291         87        896: 62% ━━━━━━━───── 5/8 1.2it/s 4.6s<2.6s[K      36/40      4.26G     0.3354     0.4136     0.8295         97        896: 75% ━━━━━━━━━─── 6/8 1.3it/s 5.3s<1.6s[K      36/40      4.27G     0.3647     0.4589     0.8527         28        896: 87% ━━━━━━━━━━── 7/8 1.4it/s 5.9s<0.7s[K      36/40      4.27G     0.3647     0.4589     0.8527         28        896: 100% ━━━━━━━━━━━━ 8/8 1.4it/s 5.9s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.8s/it 1.1s<3.8s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.1s
+                   all         30        487      0.874      0.754      0.877      0.845
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      37/40      4.26G      0.337     0.4628     0.8536         95        896: 0% ──────────── 0/8  0.9s[K      37/40      4.26G     0.3392     0.4914     0.8571         73        896: 12% ━─────────── 1/8 2.2s/it 1.6s<15.5s[K      37/40      4.26G     0.3215     0.4446     0.8336         92        896: 25% ━━━───────── 2/8 1.4s/it 2.3s<8.2s[K      37/40      4.26G     0.3285     0.4493     0.8318         97        896: 37% ━━━━──────── 3/8 1.0s/it 2.9s<5.2s[K      37/40      4.26G     0.3522     0.4564     0.8344         85        896: 50% ━━━━━━────── 4/8 1.1it/s 3.6s<3.6s[K      37/40      4.26G     0.3397     0.4373     0.8244        102        896: 62% ━━━━━━━───── 5/8 1.2it/s 4.3s<2.5s[K      37/40      4.26G     0.3305     0.4287      0.824        115        896: 75% ━━━━━━━━━─── 6/8 1.3it/s 5.0s<1.6s[K      37/40      4.27G      0.328     0.4224     0.8146         59        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 5.7s<0.7s[K      37/40      4.27G      0.328     0.4224     0.8146         59        896: 100% ━━━━━━━━━━━━ 8/8 1.4it/s 5.7s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.8s/it 1.1s<3.8s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.1s
+                   all         30        487      0.889      0.746      0.861      0.828
+
+      Epoch    GPU_mem   box_loss   cls_loss   dfl_loss  Instances       Size
+/Users/mac/projects/wechat-yolo-training/.venv/lib/python3.14/site-packages/torch/autograd/graph.py:979: UserWarning: index_put_with_accumulate_mps does not have a deterministic implementation, but you set 'torch.use_deterministic_algorithms(True, warn_only=True)'. You can file an issue at https://github.com/pytorch/pytorch/issues to help us prioritize adding deterministic support for this operation. (Triggered internally at /Users/runner/work/pytorch/pytorch/aten/src/ATen/Context.cpp:190.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+[K      38/40      4.26G     0.3233     0.3978     0.8199        106        896: 0% ──────────── 0/8  1.0s[K      38/40      4.26G     0.3151     0.3941     0.8177        118        896: 12% ━─────────── 1/8 2.4s/it 1.7s<16.7s[K      38/40      4.26G     0.3175     0.3916     0.8235         98        896: 25% ━━━───────── 2/8 1.5s/it 2.4s<8.8s[K      38/40      4.26G     0.3265      0.405     0.8174         96        896: 37% ━━━━──────── 3/8 1.1s/it 3.1s<5.4s[K      38/40      4.26G     0.3397     0.4187     0.8165         86        896: 50% ━━━━━━────── 4/8 1.1it/s 3.8s<3.6s[K      38/40      4.26G       0.33     0.4113     0.8089         92        896: 62% ━━━━━━━───── 5/8 1.2it/s 4.5s<2.5s[K      38/40      4.26G     0.3315     0.4176     0.8113         85        896: 75% ━━━━━━━━━─── 6/8 1.3it/s 5.1s<1.6s[K      38/40      4.27G      0.339     0.4268     0.8203         43        896: 87% ━━━━━━━━━━── 7/8 1.3it/s 5.8s<0.7s[K      38/40      4.27G      0.339     0.4268     0.8203         43        896: 100% ━━━━━━━━━━━━ 8/8 1.4it/s 5.8s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 4.1s/it 1.2s<4.1s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.2s
+                   all         30        487      0.882      0.751      0.874      0.841
+[34m[1mEarlyStopping: [0mTraining stopped early as no improvement observed in last 20 epochs. Best results observed at epoch 18, best model saved as best.pt.
+To update EarlyStopping(patience=20) pass a new patience value, i.e. `patience=300` or use `patience=0` to disable EarlyStopping.
+
+38 epochs completed in 0.099 hours.
+Optimizer stripped from /Users/mac/projects/wechat-yolo-training/runs/train/wechat-yolo-r05/weights/last.pt, 6.3MB
+Optimizer stripped from /Users/mac/projects/wechat-yolo-training/runs/train/wechat-yolo-r05/weights/best.pt, 6.3MB
+
+Validating /Users/mac/projects/wechat-yolo-training/runs/train/wechat-yolo-r05/weights/best.pt...
+Ultralytics 8.4.95 🚀 Python-3.14.10 torch-2.13.0 MPS (Apple M1 Pro)
+Model summary (fused): 73 layers, 3,014,618 parameters, 0 gradients, 8.1 GFLOPs
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.2s/it 1.0s<3.2s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.1s/it 2.1s
+                   all         30        487      0.923      0.718      0.885      0.861
+           bubble_text         20         57      0.952      0.982      0.995      0.986
+      bubble_text_self          7         14      0.888      0.929      0.955      0.928
+          bubble_image          3          6      0.878          1      0.995      0.995
+          bubble_voice          4          8       0.93          1      0.995      0.965
+          bubble_video          3          3      0.765          1      0.995       0.94
+          bubble_quote          3          3      0.883          1      0.995      0.929
+             redpacket          1          1          1          0      0.199      0.179
+              transfer          2          7      0.998      0.714      0.808      0.799
+           call_record          1          4      0.895          1      0.995      0.995
+   system_notification          3          6          1      0.617      0.859      0.733
+          avatar_other         27         96          1      0.994      0.995      0.994
+            name_label         19         77      0.957      0.974      0.985      0.866
+             timestamp         26         68      0.983          1      0.991      0.907
+          unread_badge         12         12      0.962          1      0.995      0.995
+               sticker          5          6      0.927          1      0.995      0.995
+           avatar_self         17         40          1      0.993      0.995      0.995
+    group_announcement          4          4      0.902          1      0.995       0.97
+     bubble_image_self          3          4      0.915          1      0.995      0.995
+     bubble_voice_self          4          9       0.95          1      0.995      0.982
+         transfer_self          1          1          1          0      0.249      0.249
+      call_record_self          2          4      0.872          1      0.995      0.995
+             title_bar         30         30      0.986          1      0.995      0.879
+            share_code          1          2          1          0      0.995      0.995
+           direct_link          1          1      0.397          1      0.995      0.995
+      direct_link_self          1          1          1          0      0.995      0.995
+          map_location          1          1          1          0      0.249      0.249
+             file_card          3          4      0.706       0.75      0.912      0.912
+        file_card_self          2          3          1      0.734      0.995      0.995
+  tencent_meeting_card          1          1          1          0      0.995      0.995
+     group_invite_card          1          1          1          0      0.995      0.995
+             link_card          1          1          1          0      0.124      0.124
+        link_card_self          2          7      0.759          1      0.978      0.977
+            wecom_icon          5          5      0.953          1      0.995      0.895
+Speed: 0.2ms preprocess, 9.3ms inference, 0.0ms loss, 5.0ms postprocess per image
+Results saved to [1m/Users/mac/projects/wechat-yolo-training/runs/train/wechat-yolo-r05[0m
+Ultralytics 8.4.95 🚀 Python-3.14.10 torch-2.13.0 MPS (Apple M1 Pro)
+Model summary (fused): 73 layers, 3,014,618 parameters, 0 gradients, 8.1 GFLOPs
+[34m[1mval: [0mFast image access ✅ (ping: 0.0±0.0 ms, read: 4865.4±796.4 MB/s, size: 362.0 KB)
+[K[34m[1mval: [0mScanning /Users/mac/projects/wechat-yolo-training/dataset/labels/val.cache... 30 images, 0 backgrounds, 0 corrupt: 100% ━━━━━━━━━━━━ 30/30 31.5Mit/s 0.0s
+[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 50% ━━━━━━────── 1/2 3.2s/it 1.0s<3.2s[K                 Class     Images  Instances      Box(P          R      mAP50  mAP50-95): 100% ━━━━━━━━━━━━ 2/2 1.0s/it 2.1s
+                   all         30        487      0.923      0.718      0.885      0.861
+           bubble_text         20         57      0.952      0.982      0.995      0.986
+      bubble_text_self          7         14      0.888      0.929      0.955      0.928
+          bubble_image          3          6      0.878          1      0.995      0.995
+          bubble_voice          4          8       0.93          1      0.995      0.965
+          bubble_video          3          3      0.765          1      0.995       0.94
+          bubble_quote          3          3      0.883          1      0.995      0.929
+             redpacket          1          1          1          0      0.199      0.179
+              transfer          2          7      0.998      0.714      0.808      0.799
+           call_record          1          4      0.895          1      0.995      0.995
+   system_notification          3          6          1      0.617      0.859      0.733
+          avatar_other         27         96          1      0.994      0.995      0.994
+            name_label         19         77      0.957      0.974      0.985      0.866
+             timestamp         26         68      0.983          1      0.991      0.907
+          unread_badge         12         12      0.962          1      0.995      0.995
+               sticker          5          6      0.927          1      0.995      0.995
+           avatar_self         17         40          1      0.993      0.995      0.995
+    group_announcement          4          4      0.902          1      0.995       0.97
+     bubble_image_self          3          4      0.915          1      0.995      0.995
+     bubble_voice_self          4          9       0.95          1      0.995      0.982
+         transfer_self          1          1          1          0      0.249      0.249
+      call_record_self          2          4      0.872          1      0.995      0.995
+             title_bar         30         30      0.986          1      0.995      0.879
+            share_code          1          2          1          0      0.995      0.995
+           direct_link          1          1      0.397          1      0.995      0.995
+      direct_link_self          1          1          1          0      0.995      0.995
+          map_location          1          1          1          0      0.249      0.249
+             file_card          3          4      0.706       0.75      0.912      0.912
+        file_card_self          2          3          1      0.734      0.995      0.995
+  tencent_meeting_card          1          1          1          0      0.995      0.995
+     group_invite_card          1          1          1          0      0.995      0.995
+             link_card          1          1          1          0      0.124      0.124
+        link_card_self          2          7      0.759          1      0.978      0.977
+            wecom_icon          5          5      0.953          1      0.995      0.895
+Speed: 0.2ms preprocess, 9.0ms inference, 0.0ms loss, 5.1ms postprocess per image
+Results saved to [1m/Users/mac/projects/wechat-yolo-training/runs/detect/val-36[0m
+{
+  "round": 5,
+  "created_at": "2026-12-26T15:17:19",
+  "state": "trained",
+  "base_model": "runs/train/wechat-yolo-r04-5/weights/best.pt",
+  "select": {
+    "batch_size": 30,
+    "pool_size": 199,
+    "stratify": {
+      "enabled": true,
+      "quotas": {
+        "rare": 0.25,
+        "single": 0.3,
+        "group": 0.3,
+        "boundary": 0.15
+      },
+      "bucket_counts": {
+        "boundary": 3,
+        "rare": 27
+      }
+    },
+    "selected": [
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0025.png",
+        "score": 1.4,
+        "signals": {
+          "n_det": 9,
+          "no_detect": false,
+          "n_low_conf": 4,
+          "n_near": 0,
+          "ocr_miss": 2,
+          "rare_hits": 1
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0023.png",
+        "score": 0.5,
+        "signals": {
+          "n_det": 14,
+          "no_detect": false,
+          "n_low_conf": 2,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0056.png",
+        "score": 0.4,
+        "signals": {
+          "n_det": 16,
+          "no_detect": false,
+          "n_low_conf": 2,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0055.png",
+        "score": 0.30000000000000004,
+        "signals": {
+          "n_det": 16,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0036.png",
+        "score": 0.30000000000000004,
+        "signals": {
+          "n_det": 4,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 5
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0039.png",
+        "score": 0.30000000000000004,
+        "signals": {
+          "n_det": 5,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 7
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0011.png",
+        "score": 0.2,
+        "signals": {
+          "n_det": 23,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0029.png",
+        "score": 0.2,
+        "signals": {
+          "n_det": 14,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0044.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 11,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "boundary"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0045.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 12,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "boundary"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0046.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 14,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "boundary"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0060.png",
+        "score": 0.2,
+        "signals": {
+          "n_det": 18,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0026.png",
+        "score": 0.2,
+        "signals": {
+          "n_det": 8,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0037.png",
+        "score": 0.2,
+        "signals": {
+          "n_det": 7,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0038.png",
+        "score": 0.2,
+        "signals": {
+          "n_det": 7,
+          "no_detect": false,
+          "n_low_conf": 1,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 1
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0011.png",
+        "score": 0.1,
+        "signals": {
+          "n_det": 10,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 1
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0024.png",
+        "score": 0.1,
+        "signals": {
+          "n_det": 9,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 1,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0004.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 23,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0005.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 22,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0006.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 2,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0007.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 2,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0028.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 13,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0037.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 9,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194253_0052.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 2,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0012.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 16,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0017.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 16,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0021.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 11,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0027.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 6,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0028.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 7,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      },
+      {
+        "src": "/Users/mac/projects/wechat-yolo-training/pool/raw/wx_20261225-194747_0031.png",
+        "score": 0.0,
+        "signals": {
+          "n_det": 14,
+          "no_detect": false,
+          "n_low_conf": 0,
+          "n_near": 0,
+          "ocr_miss": 0,
+          "rare_hits": 0
+        },
+        "bucket": "rare"
+      }
+    ]
+  },
+  "prelabel": {
+    "model": "runs/train/wechat-yolo-r04-5/weights/best.pt",
+    "high_conf": 0.7,
+    "conf": 0.25,
+    "done": 30,
+    "low_conf_boxes": 23,
+    "snap": true,
+    "chat_types": {
+      "group": 12,
+      "single": 18
+    },
+    "scene_tags": {
+      "file": "pending/scene_tags.json",
+      "images": 30
+    },
+    "card_share_review": {
+      "checked": 0,
+      "without_link_icon": 0,
+      "file": "pending/card_share_review.json"
+    },
+    "at": "2026-12-26T15:18:47"
+  },
+  "merge": {
+    "added": 30,
+    "skipped_duplicate": 0,
+    "rejected": [],
+    "files": [
+      "r5_409_train_wx_20261225-194253_0004.png",
+      "r5_410_train_wx_20261225-194253_0005.png",
+      "r5_411_train_wx_20261225-194253_0006.png",
+      "r5_412_train_wx_20261225-194253_0007.png",
+      "r5_413_train_wx_20261225-194253_0011.png",
+      "r5_414_train_wx_20261225-194253_0028.png",
+      "r5_415_train_wx_20261225-194253_0029.png",
+      "r5_416_train_wx_20261225-194253_0037.png",
+      "r5_417_train_wx_20261225-194253_0044.png",
+      "r5_418_train_wx_20261225-194253_0045.png",
+      "r5_419_train_wx_20261225-194253_0046.png",
+      "r5_420_train_wx_20261225-194253_0052.png",
+      "r5_421_train_wx_20261225-194253_0055.png",
+      "r5_422_train_wx_20261225-194253_0056.png",
+      "r5_423_train_wx_20261225-194253_0060.png",
+      "r5_424_train_wx_20261225-194747_0011.png",
+      "r5_425_train_wx_20261225-194747_0012.png",
+      "r5_426_train_wx_20261225-194747_0017.png",
+      "r5_427_train_wx_20261225-194747_0021.png",
+      "r5_428_train_wx_20261225-194747_0023.png",
+      "r5_429_train_wx_20261225-194747_0024.png",
+      "r5_430_train_wx_20261225-194747_0025.png",
+      "r5_431_train_wx_20261225-194747_0026.png",
+      "r5_432_train_wx_20261225-194747_0027.png",
+      "r5_433_train_wx_20261225-194747_0028.png",
+      "r5_434_train_wx_20261225-194747_0031.png",
+      "r5_435_train_wx_20261225-194747_0036.png",
+      "r5_436_train_wx_20261225-194747_0037.png",
+      "r5_437_train_wx_20261225-194747_0038.png",
+      "r5_438_train_wx_20261225-194747_0039.png"
+    ],
+    "next_seq": 439,
+    "at": "2026-12-26T16:10:20"
+  },
+  "train": {
+    "out_dir": "/Users/mac/projects/wechat-yolo-training/runs/train/wechat-yolo-r05",
+    "epochs": 40,
+    "imgsz": 896,
+    "eval": {
+      "mAP50": 0.884750056472531,
+      "mAP50_95": 0.860558398421243
+    },
+    "weights": "/Users/mac/projects/wechat-yolo-training/runs/train/wechat-yolo-r05/weights/best.pt",
+    "rollback_suggested": false,
+    "at": "2026-12-26T16:17:18"
+  }
+}

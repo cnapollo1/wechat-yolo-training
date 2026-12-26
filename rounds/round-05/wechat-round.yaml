@@ -1,0 +1,51 @@
+path: /Users/mac/projects/wechat-yolo-training
+train: /Users/mac/projects/wechat-yolo-training/rounds/round-05/train_list.txt
+val: /Users/mac/projects/wechat-yolo-training/rounds/round-05/val_list.txt
+nc: 46
+names:
+  0: bubble_text
+  1: bubble_text_self
+  2: bubble_image
+  3: bubble_voice
+  4: bubble_video
+  5: bubble_quote
+  6: bubble_forward
+  7: card_share
+  8: redpacket
+  9: transfer
+  10: call_record
+  11: system_notification
+  12: avatar_other
+  13: name_label
+  14: timestamp
+  15: unread_badge
+  16: sticker
+  17: avatar_self
+  18: notification_banner
+  19: group_announcement
+  20: bubble_image_self
+  21: bubble_voice_self
+  22: bubble_video_self
+  23: bubble_quote_self
+  24: bubble_forward_self
+  25: card_share_self
+  26: redpacket_self
+  27: transfer_self
+  28: call_record_self
+  29: sticker_self
+  30: title_bar
+  31: share_code
+  32: share_code_self
+  33: direct_link
+  34: direct_link_self
+  35: map_location
+  36: map_location_self
+  37: file_card
+  38: file_card_self
+  39: tencent_meeting_card
+  40: tencent_meeting_card_self
+  41: group_invite_card
+  42: group_invite_card_self
+  43: link_card
+  44: link_card_self
+  45: wecom_icon
