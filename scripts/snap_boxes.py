@@ -356,6 +356,21 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
             continue
         box = [max(0.0, x1 - pad_x), max(0.0, y1 - pad_y),
                min(float(W), x2 + pad_x), min(float(H), y2 + pad_y)]
+        if rule.get("min_bg_frac") is not None or rule.get("max_colored_frac") is not None:
+            # 裁掉越界部分后统计候选框内背景/彩色占比
+            bx1, by1 = max(0, int(round(box[0]))), max(0, int(round(box[1])))
+            bx2, by2 = min(W, int(round(box[2]))), min(H, int(round(box[3])))
+            reg = arr[by1:by2, bx1:bx2] if bx2 > bx1 and by2 > by1 else None
+            if reg is None:
+                continue
+            sat = reg.max(axis=2) - reg.min(axis=2)
+            lum = reg.mean(axis=2)
+            bg_frac = float(((lum >= 225) & (sat <= 15)).mean())
+            col_frac = float((sat > 40).mean())
+            if rule.get("min_bg_frac") is not None and bg_frac < float(rule["min_bg_frac"]):
+                continue
+            if rule.get("max_colored_frac") is not None and col_frac > float(rule["max_colored_frac"]):
+                continue
         entry = {"cls_id": sys_id, "name": "system_notification", "box": box,
                  "raw": "", "inferred_system": True}
         entries.append(entry)
@@ -743,6 +758,13 @@ def classify_card_like_images(entries, rule, class_names, rgb_img, report, templ
             continue
         sub = arr[iy1:iy2, ix1:ix2]
         sg = gray[iy1:iy2, ix1:ix2]
+        if rule.get("min_white_frac") is not None:
+            sat = sub.max(axis=2) - sub.min(axis=2)
+            luma = sub.mean(axis=2)
+            wf = float(((luma >= float(rule.get("white_luma", 228)))
+                        & (sat <= float(rule.get("white_max_sat", 20)))).mean())
+            if wf < float(rule["min_white_frac"]):
+                continue
         target = None
         # 链接卡片：左下角链接图标（优先于文件模板，文章卡片常被误判为 file_card）
         if templates.get("link"):
@@ -1086,7 +1108,8 @@ def filter_truncated_timestamps(entries, rule, class_names, rgb_img, report,
             })
             changed = True
             continue
-        if joined and ts_pattern.search(joined):
+        # 截断处 OCR 为空（典型如压在截断图片条上的假系统提示）或读成时间 → 丢弃
+        if not joined or ts_pattern.search(joined):
             entry["merged"] = True
             report["boxes_dropped"] += 1
             report["items"].append({
@@ -1095,6 +1118,78 @@ def filter_truncated_timestamps(entries, rule, class_names, rgb_img, report,
                 "flag": False, "error": None, "band": None,
                 "dropped": True, "reason": "truncated_timestamp",
             })
+            changed = True
+    return changed
+
+
+def validate_timestamp_texts(entries, rule, class_names, rgb_img, report) -> bool:
+    """时间戳框的 OCR 必须是时间/日期/星期；读到其它文字时改判为 system_notification。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    import re as _re
+    from_names = set(rule.get("classes") or ["timestamp"])
+    target = str(rule.get("target", "system_notification"))
+    pattern = _re.compile(rule.get("pattern") or (
+        r"(?:\d{1,4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日|"
+        r"\d{1,2}\s*[:：]\s*\d{2}|昨天|今天|星期[一二三四五六日天]|上午|下午|晚上|刚刚"))
+    name_to_id = {v: k for k, v in class_names.items()}
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged"):
+            continue
+        if entry.get("name") not in from_names:
+            continue
+        texts = _ocr_crop_texts(rgb_img, entry["box"])
+        joined = "".join(texts) if texts else ""
+        if not joined or pattern.search(joined):
+            continue
+        if _reclassify_entry(entry, target, name_to_id, report):
+            changed = True
+    return changed
+
+
+def classify_clipped_bubbles(entries, rule, class_names, rgb_img, report) -> bool:
+    """顶部被截断的纯色文字气泡被模型判成 bubble_image(_self) 时改回 bubble_text(_self)。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    from_names = set(rule.get("from") or ["bubble_image", "bubble_image_self"])
+    y1_max = float(rule.get("y1_max", 266))
+    max_h = float(rule.get("max_height", 90))
+    min_dark = float(rule.get("min_dark_frac", 0.004))
+    min_solid = float(rule.get("min_solid_frac", 0.45))
+    name_to_id = {v: k for k, v in class_names.items()}
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged") or entry.get("reclassified"):
+            continue
+        name = entry.get("name")
+        if name not in from_names:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        if y1 > y1_max or not (15 <= y2 - y1 <= max_h):
+            continue
+        ix1, iy1 = max(0, int(round(x1))), max(0, int(round(y1)))
+        ix2, iy2 = min(arr.shape[1], int(round(x2))), min(arr.shape[0], int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        reg = arr[iy1:iy2, ix1:ix2]
+        luma = reg.mean(axis=2)
+        dark_frac = float((luma < 110).mean())
+        if dark_frac < min_dark:
+            continue
+        q = (reg // 16) * 16
+        flat = q.reshape(-1, 3)
+        _, counts = np.unique(flat, axis=0, return_counts=True)
+        solid_frac = float(counts.max()) / float(len(flat))
+        if solid_frac < min_solid:
+            continue
+        target = "bubble_text_self" if str(name).endswith("_self") else "bubble_text"
+        if _reclassify_entry(entry, target, name_to_id, report):
             changed = True
     return changed
 
@@ -2283,7 +2378,7 @@ def _overlap_ratio(a, b):
     return inter / smaller if smaller > 0 else 0.0
 
 
-def resolve_overlaps(records, rule, image_name, report) -> bool:
+def resolve_overlaps(records, rule, image_name, report, W=None, H=None) -> bool:
     """分类不能叠加：重叠时保留外层/更具体框，丢弃内层/重复框。"""
     if not rule or len(records) < 2:
         return False
@@ -2303,6 +2398,50 @@ def resolve_overlaps(records, rule, image_name, report) -> bool:
             "flag": False, "error": None, "band": None,
             "dropped": True, "reason": "overlap", "overlap_kept": idx,
         })
+
+    # 0) 同名通用气泡框高度重叠（长气泡被拆成两个重叠框）→ 合并成并集
+    merge_thr = float(rule.get("same_class_merge_overlap") or 0.0)
+    if merge_thr > 0:
+        for i, a in enumerate(records):
+            if a.get("overlap_dropped") or a.get("name") not in generic:
+                continue
+            for b in records[i + 1:]:
+                if b.get("overlap_dropped") or b.get("name") != a.get("name"):
+                    continue
+                if _overlap_ratio(a["box"], b["box"]) < merge_thr:
+                    continue
+                a["box"] = [min(a["box"][0], b["box"][0]), min(a["box"][1], b["box"][1]),
+                            max(a["box"][2], b["box"][2]), max(a["box"][3], b["box"][3])]
+                if W and H:
+                    _recompute_out_line(a, W, H)
+                _drop(b, a.get("name"))
+                report["boxes_merged"] = report.get("boxes_merged", 0) + 1
+
+    # 0b) bubble_image vs bubble_image_self 同位置重叠：按中心点在半屏左/右决定保留哪一侧
+    if rule.get("self_pair_prefer_side"):
+        cx = float(rule.get("center_x", 563))
+        for i, a in enumerate(records):
+            if a.get("overlap_dropped") or not a.get("name"):
+                continue
+            na = a.get("name")
+            for b in records[i + 1:]:
+                if b.get("overlap_dropped") or not b.get("name"):
+                    continue
+                nb = b.get("name")
+                if na.endswith("_self") == nb.endswith("_self"):
+                    continue
+                base_a = na[:-5] if na.endswith("_self") else na
+                base_b = nb[:-5] if nb.endswith("_self") else nb
+                if base_a != base_b or _overlap_ratio(a["box"], b["box"]) < min_overlap:
+                    continue
+                center = (a["box"][0] + a["box"][2]) / 2.0
+                want_self = center > cx
+                a_self = na.endswith("_self")
+                if want_self == a_self:
+                    _drop(b, na)
+                else:
+                    _drop(a, nb)
+                    break
 
     # 1) 通用类（bubble_text 等）与更具体类重叠时，丢弃通用类（即使是外层大框）
     for i, rec in enumerate(records):
@@ -2480,6 +2619,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         avatar_filter_rule = rules.get("filter_avatar") or {}
         title_filter_rule = rules.get("filter_title_bar") or {}
         trunc_ts_rule = rules.get("filter_truncated_timestamps") or {}
+        ts_text_rule = rules.get("validate_timestamp_text") or {}
+        clipped_bubble_rule = rules.get("classify_clipped_bubble") or {}
         trim_name_rule = rules.get("trim_name_label_overlap") or {}
         call_bubble_rule = rules.get("classify_call_record_bubble") or {}
         extra_rgb = (bool(img_infer_rule) and bool(img_infer_rule.get("enabled", True))) or (
@@ -2501,7 +2642,9 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             bool(banner_rule) and bool(banner_rule.get("enabled", True))) or (
             bool(video_rule_img) and bool(video_rule_img.get("enabled", True))) or (
             bool(shot_rule) and bool(shot_rule.get("enabled", True))) or (
-            bool(sticker_rule) and bool(sticker_rule.get("enabled", True)))
+            bool(sticker_rule) and bool(sticker_rule.get("enabled", True))) or (
+            (rules.get("validate_timestamp_text") or {}).get("enabled", bool(rules.get("validate_timestamp_text")))) or (
+            (rules.get("classify_clipped_bubble") or {}).get("enabled", bool(rules.get("classify_clipped_bubble"))))
         card_rule = rules.get("card_share_link_icon") or {}
         card_enabled = bool(card_rule) and bool(card_rule.get("enabled", True))
         need_pixels = any(rule.get("fit_text_right") for rule in row_rules) or (
@@ -2550,6 +2693,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         reclassified = classify_screenshot_bubbles(entries, shot_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_videos(entries, video_rule_img, class_names, rgb_img, report,
                                        video_template) or reclassified
+        reclassified = classify_clipped_bubbles(
+            entries, clipped_bubble_rule, class_names, rgb_img, report) or reclassified
         validated = validate_misclassified(
             entries, validate_cls_rule, class_names, rgb_img, report)
         clipped_ts = classify_clipped_timestamps(
@@ -2582,6 +2727,10 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                 float(boundary_rule["y_min_group_announcement"]))
             eff_boundary_rule["exclude"] = sorted(
                 set(boundary_rule.get("exclude") or []) | {"group_announcement"})
+        ts_text_validated = validate_timestamp_texts(
+            entries, ts_text_rule, class_names, rgb_img, report)
+        if ts_text_validated:
+            changed = True
         trunc_ts = filter_truncated_timestamps(
             entries, trunc_ts_rule, class_names, rgb_img, report,
             eff_boundary_rule, img_path.name)
@@ -2711,7 +2860,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         if trim_name_label_overlaps_records(
                 box_records, trim_name_rule, report, W, H, img_path.name):
             changed = True
-        if resolve_overlaps(box_records, rules.get("overlap_resolve"), img_path.name, report):
+        if resolve_overlaps(box_records, rules.get("overlap_resolve"), img_path.name, report,
+                            W, H):
             changed = True
         review_card_share_icons(box_records, card_rule, gray_img, img_path.name, report,
                                 card_tpl_z, card_tpl_norm)

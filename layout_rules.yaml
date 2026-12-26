@@ -138,6 +138,9 @@ infer_system_notification:
   group_gap: 50
   pad_x: 8
   pad_y: 6
+  # 候选框必须主要是灰色/白色聊天背景，避免把图片条/图片上沿误补成系统提示
+  min_bg_frac: 0.55
+  max_colored_frac: 0.12
 
 filter_group_announcement:
   # 群公告条必须有黄色喇叭图标 + 白底；单聊顶部链接/文件卡片被模型误判成群公告时丢弃
@@ -236,9 +239,13 @@ validate_classes:
     keywords: [腾讯会议, meeting.tencent.com]
 
 classify_image_cards:
-  # 模型把文件/文章卡片识别成 bubble_image 或 file_card 时，按模板改为 file_card / link_card
+  # 模型把文件/文章卡片识别成 bubble_image 或 file_card 时，按模板改为 file_card / link_card；
+  # 必须基本是白底卡片，避免普通彩色照片误匹配文件/链接图标模板
   enabled: true
   from: [bubble_image, bubble_image_self, file_card, file_card_self]
+  min_white_frac: 0.5
+  white_luma: 228
+  white_max_sat: 20
 
 classify_group_announcement:
   # 标题栏下方群公告条（左侧黄色喇叭图标）误标成 bubble_text 时纠正
@@ -409,7 +416,7 @@ filter_truncated_timestamps:
   classes: [timestamp, system_notification]
   min_height: 45
   boundary_tolerance: 3
-  system_keywords: [撤回, 拍了拍, 已添加, 加入了群聊, 领取了, 通过了你的朋友验证, 以下为新消息]
+  system_keywords: [撤回, 拍了拍, 已添加, 加入了群聊, 领取了, 通过了你的朋友验证, 以下为新消息, 打招呼]
 
 trim_name_label_overlap:
   # 名称框不能被其它分类框重叠：其它框与 name_label 相交时，按上下关系裁掉相交的一边
@@ -429,6 +436,11 @@ overlap_resolve:
   min_overlap: 0.8
   generic_classes: [bubble_text, bubble_text_self, bubble_image, bubble_image_self]
   protected_classes: [title_bar, group_announcement, name_label]
+  # 同名通用框高度重叠（长气泡被拆成两个重叠框）时合并为并集
+  same_class_merge_overlap: 0.5
+  # bubble_image vs bubble_image_self 同位置重叠时，按中心点在左/右半屏决定保留哪一侧
+  self_pair_prefer_side: true
+  center_x: 563
 
 bands:
   # 状态栏/标题栏：只有框完全落在带内（完全在状态栏以上 / 分隔线以上）才丢弃，跨过的保留
@@ -446,3 +458,18 @@ card_share_link_icon:
   min_ncc: 0.6
   region_left: 350
   region_bottom: 160
+
+validate_timestamp_text:
+  # 时间戳框的 OCR 必须是日期/时间/星期等；读到其它居中灰字（如“以上是打招呼的消息”）时改判系统提示
+  enabled: true
+  classes: [timestamp]
+  target: system_notification
+
+classify_clipped_bubble:
+  # 顶部被标题栏裁切、只剩一小截的图片框：纯色气泡底 + 少量深色文字像素 → 其实是文字气泡
+  enabled: true
+  from: [bubble_image, bubble_image_self]
+  y1_max: 266
+  max_height: 90
+  min_dark_frac: 0.004
+  min_solid_frac: 0.45

@@ -1621,6 +1621,146 @@ class RuleFixAdditionalTests(unittest.TestCase):
         self.assertEqual([int(p[0]) for p in out2], [14])
 
 
+    def test_classify_image_cards_requires_white_card(self):
+        from PIL import ImageDraw
+        names = {2: "bubble_image", 37: "file_card"}
+        rules = {
+            "classify_card": {
+                "enabled": False,
+                "link": {"template": str(ROOT / "layout_assets" / "link_icon_36.png"),
+                         "min_ncc": 0.6, "region_left": 350, "region_bottom": 160},
+                "file": {"templates": [str(ROOT / "layout_assets" / "file_icon_excel.png")],
+                         "min_ncc": 0.55},
+                "group_invite": {"templates": [], "min_ncc": 0.55}},
+            "classify_image_cards": {
+                "enabled": True,
+                "from": ["bubble_image", "bubble_image_self", "file_card", "file_card_self"],
+                "min_white_frac": 0.5, "white_luma": 228, "white_max_sat": 20}}
+        # 彩色照片底，即使误匹配到文件图标模板也不能判 file_card
+        img = Image.new("RGB", (1126, 2436), (60, 120, 180))
+        d = ImageDraw.Draw(img)
+        for x in range(186, 904, 40):
+            d.rectangle([x, 1331, x + 20, 1601],
+                        fill=(220, 80, 40) if (x // 40) % 2 else (40, 160, 90))
+        tpl = Image.open(ROOT / "layout_assets" / "file_icon_excel.png").convert("RGB")
+        img.paste(tpl, (740, 1360))
+        _, out = self._run(img, "photo_file", [self._yline(2, 186, 1331, 904, 1601)],
+                           rules, names)
+        self.assertEqual([int(p[0]) for p in out], [2])
+        # 白底卡片 + 模板仍应判 file_card
+        img2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img2).rectangle([186, 1331, 904, 1601], fill=(255, 255, 255))
+        img2.paste(tpl, (740, 1360))
+        _, out2 = self._run(img2, "white_file", [self._yline(2, 186, 1331, 904, 1601)],
+                            rules, names)
+        self.assertEqual([int(p[0]) for p in out2], [37])
+
+    def test_overlap_resolve_prefers_self_by_center_side(self):
+        from PIL import Image
+        rules = {"classes": {}, "overlap_resolve": {
+            "min_overlap": 0.8,
+            "generic_classes": ["bubble_image", "bubble_image_self"],
+            "self_pair_prefer_side": True, "center_x": 563}}
+        names = {2: "bubble_image", 20: "bubble_image_self"}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        _, out = self._run(img, "selfside", [
+            self._yline(2, 499, 264, 925, 437),
+            self._yline(20, 499, 264, 925, 437)], rules, names)
+        self.assertEqual([int(p[0]) for p in out], [20])
+        _, out2 = self._run(img, "otherside", [
+            self._yline(2, 193, 600, 761, 900),
+            self._yline(20, 193, 600, 761, 900)], rules, names)
+        self.assertEqual([int(p[0]) for p in out2], [2])
+
+    def test_overlap_resolve_merges_duplicate_bubble_text(self):
+        from PIL import Image
+        rules = {"classes": {}, "overlap_resolve": {
+            "min_overlap": 0.8, "generic_classes": ["bubble_text"],
+            "same_class_merge_overlap": 0.5}}
+        names = {0: "bubble_text"}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        _, out = self._run(img, "dupbt", [
+            self._yline(0, 190, 270, 990, 1543),
+            self._yline(0, 190, 613, 992, 2079)], rules, names)
+        self.assertEqual(len(out), 1)
+        xc, yc, w, h = map(float, out[0][1:])
+        self.assertAlmostEqual((yc - h / 2) * 2436, 270, delta=2)
+        self.assertAlmostEqual((yc + h / 2) * 2436, 2079, delta=2)
+
+    def test_validate_timestamp_text_reclassifies_system_prompt(self):
+        from PIL import Image
+        rules = {"validate_timestamp_text": {
+            "enabled": True, "classes": ["timestamp"], "target": "system_notification"}}
+        names = {11: "system_notification", 14: "timestamp"}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        _, out = self._run(img, "ts_prompt", [self._yline(14, 338, 414, 788, 470)],
+                           rules, names, patches={"_ocr_crop_texts": ["以上是打招呼的消息"]})
+        self.assertEqual([int(p[0]) for p in out], [11])
+        _, out2 = self._run(img, "ts_time", [self._yline(14, 395, 806, 731, 861)],
+                            rules, names, patches={"_ocr_crop_texts": ["4月14日 20:42"]})
+        self.assertEqual([int(p[0]) for p in out2], [14])
+        _, out3 = self._run(img, "ts_empty", [self._yline(14, 395, 806, 731, 861)],
+                            rules, names, patches={"_ocr_crop_texts": []})
+        self.assertEqual([int(p[0]) for p in out3], [14])
+
+    def test_classify_clipped_green_bubble_as_text(self):
+        from PIL import ImageDraw
+        names = {2: "bubble_image", 20: "bubble_image_self",
+                 0: "bubble_text", 1: "bubble_text_self"}
+        rules = {"classify_clipped_bubble": {
+            "enabled": True, "from": ["bubble_image", "bubble_image_self"],
+            "y1_max": 266, "max_height": 90, "min_dark_frac": 0.004,
+            "min_solid_frac": 0.45}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([431, 264, 959, 331], fill=(145, 230, 100))
+        d.rectangle([480, 275, 900, 292], fill=(40, 40, 40))
+        _, out = self._run(img, "clipbubble", [self._yline(20, 431, 264, 959, 331)],
+                           rules, names)
+        self.assertEqual([int(p[0]) for p in out], [1])
+
+    def test_infer_system_notification_requires_gray_background(self):
+        from PIL import ImageDraw
+        base_rule = {
+            "enabled": True, "center_x": 563, "center_tolerance": 12,
+            "y_min": 290, "y_max": 2165, "x_min": 60, "x_max": 1066,
+            "luma_min": 120, "luma_max": 215, "sat_max": 60,
+            "min_line_height": 25, "max_line_height": 75, "min_line_px": 150,
+            "max_dark_frac": 0.03, "bg_min": 226, "bg_max": 246,
+            "group_gap": 50, "pad_x": 8, "pad_y": 6}
+        names = {11: "system_notification"}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([330, 500, 796, 526], fill=(170, 170, 170))   # 灰行（命中旧逻辑）
+        d.rectangle([330, 527, 796, 545], fill=(230, 170, 60))    # 彩色图片条
+        # 不带门槛时能补出来
+        _, out = self._run(img, "sys_colored_a", [], {
+            "resolution": [1126, 2436], "classes": {},
+            "infer_system_notification": dict(base_rule)}, names)
+        self.assertEqual([int(p[0]) for p in out if p], [11])
+        # 带背景/彩色门槛时跳过
+        gated = dict(base_rule)
+        gated.update({"min_bg_frac": 0.55, "max_colored_frac": 0.12})
+        _, out2 = self._run(img, "sys_colored_b", [], {
+            "resolution": [1126, 2436], "classes": {},
+            "infer_system_notification": gated}, names)
+        self.assertEqual([p for p in out2 if p], [])
+
+    def test_truncated_system_notification_empty_ocr_dropped(self):
+        from PIL import Image
+        names = {11: "system_notification"}
+        rules = {"content_boundary": {"enabled": True, "y_min": 264, "y_max": 2141},
+                 "filter_truncated_timestamps": {
+                     "enabled": True, "classes": ["timestamp", "system_notification"],
+                     "min_height": 45, "boundary_tolerance": 3,
+                     "system_keywords": ["撤回"]}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        _, out = self._run(img, "truncsys_empty",
+                           [self._yline(11, 292, 2124, 765, 2141)], rules, names,
+                           patches={"_ocr_crop_texts": []})
+        self.assertEqual(out, [])
+
+
 class RuleFixTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

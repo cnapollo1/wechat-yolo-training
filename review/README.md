@@ -6,7 +6,8 @@
 |---|---|---|
 | 当前训练集（134 张 iPhone） | `/Users/mac/projects/wechat-yolo-training/review/train` | `r3_365_train_wx_...png`（前缀 r1~r4 表示轮次） |
 | 当前验证集（30 张 iPhone） | `/Users/mac/projects/wechat-yolo-training/review/val` | `wx_...png` |
-| 第 4 轮待/曾复核图（30 张） | `/Users/mac/projects/wechat-yolo-training/review/round-04` | `wx_...png` |
+| 第 5 轮待复核（30 张） | `/Users/mac/projects/wechat-yolo-training/review/round-05` | `wx_...png` |
+| 第 4 轮（30 张） | `/Users/mac/projects/wechat-yolo-training/review/round-04` | `wx_...png` |
 | 第 3 轮（30 张） | `/Users/mac/projects/wechat-yolo-training/review/round-03` | `wx_...png` |
 | 第 2 轮（45 张） | `/Users/mac/projects/wechat-yolo-training/review/round-02` | `wx_...png` |
 | 第 1 轮（29 张） | `/Users/mac/projects/wechat-yolo-training/review/round-01` | `wx_...png` |
