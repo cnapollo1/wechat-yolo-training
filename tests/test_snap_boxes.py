@@ -1454,6 +1454,28 @@ class RuleFixAdditionalTests(unittest.TestCase):
                              patches={"_ocr_crop_texts": ["你撤回了一条消息"]})
         self.assertEqual([int(p[0]) for p in out2b], [11])
 
+    def test_validate_video_without_evidence_reverts_to_image(self):
+        from PIL import ImageDraw
+        names = {2: "bubble_image", 4: "bubble_video", 20: "bubble_image_self",
+                 22: "bubble_video_self"}
+        rules = {"classify_video": {
+            "enabled": True,
+            "template": str(ROOT / "layout_assets" / "video_play_icon.png"),
+            "white_threshold": 225, "min_ncc": 0.99,
+            "duration_regex": "(?<!\\d)\\d{1,2}:\\d{1,2}(?!\\d)",
+            "min_duration_height": 200, "validate_existing": True,
+            "from": ["bubble_image", "bubble_image_self"]}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img).rectangle([193, 268, 516, 747], fill=(180, 170, 160))
+        # 模型直接预测 video 但既无播放模板也无时长 OCR → 改回 image
+        _, out = self._run(img, "vbad", [self._yline(4, 193, 268, 516, 747)],
+                           rules, names, patches={"_ocr_crop_texts": []})
+        self.assertEqual([int(p[0]) for p in out], [2])
+        # OCR 出 60:0（0:09 的误读）且高度足够 → 保留视频
+        _, out2 = self._run(img, "vok", [self._yline(22, 605, 464, 930, 1022)],
+                            rules, names, patches={"_ocr_crop_texts": ["60:0"]})
+        self.assertEqual([int(p[0]) for p in out2], [22])
+
     def test_video_side_fixed_by_avatar(self):
         from PIL import ImageDraw
         names = {4: "bubble_video", 22: "bubble_video_self", 17: "avatar_self"}

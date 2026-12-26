@@ -345,8 +345,9 @@ classify_video:
   template: layout_assets/video_play_icon.png
   white_threshold: 225
   min_ncc: 0.7
-  duration_regex: '(?<!\d)\d{1,2}:\d{2}(?!\d)'
+  duration_regex: '(?<!\d)\d{1,2}:\d{1,2}(?!\d)'
   min_duration_height: 200
+  validate_existing: true
   from: [bubble_image, bubble_image_self, notification_banner, sticker]
 
 classify_call_record_bubble:

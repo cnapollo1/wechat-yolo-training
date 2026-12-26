@@ -1756,6 +1756,49 @@ def classify_videos(entries, rule, class_names, rgb_img, report, template) -> bo
         entry["reclassified"] = True
         report["boxes_reclassified"] += 1
         changed = True
+    if rule.get("validate_existing", True):
+        # 校验模型直接预测的 bubble_video：无播放按钮且无时长 OCR 证据 → 回退成图片气泡
+        import re as _re
+        pattern = rule.get("duration_regex")
+        min_dur_h = int(rule.get("min_duration_height", 200))
+        for entry in entries:
+            if entry.get("malformed") or entry.get("merged"):
+                continue
+            name = entry.get("name")
+            if name not in ("bubble_video", "bubble_video_self"):
+                continue
+            x1, y1, x2, y2 = entry["box"]
+            ix1 = max(0, int(round(x1))); iy1 = max(0, int(round(y1)))
+            ix2 = min(arr.shape[1], int(round(x2))); iy2 = min(arr.shape[0], int(round(y2)))
+            if ix2 <= ix1 or iy2 <= iy1:
+                continue
+            if (iy2 - iy1) < min_dur_h:
+                mask = (arr[iy1:iy2, ix1:ix2].min(axis=2) > white_th).astype(np.float32)
+                score = _template_max(mask, template)
+                has_evidence = score is not None and score >= min_ncc
+                if not has_evidence and pattern:
+                    texts = _ocr_crop_texts(rgb_img, entry["box"])
+                    if texts and len(texts) == 1 and _re.fullmatch(pattern, texts[0].replace(" ", "")):
+                        has_evidence = True
+            else:
+                mask = (arr[iy1:iy2, ix1:ix2].min(axis=2) > white_th).astype(np.float32)
+                score = _template_max(mask, template)
+                has_evidence = score is not None and score >= min_ncc
+                if not has_evidence and pattern:
+                    texts = _ocr_crop_texts(rgb_img, entry["box"])
+                    if texts and len(texts) == 1 and _re.fullmatch(pattern, texts[0].replace(" ", "")):
+                        has_evidence = True
+            if has_evidence:
+                continue
+            target = "bubble_image_self" if str(name).endswith("_self") else "bubble_image"
+            new_id = name_to_id.get(target)
+            if new_id is None:
+                continue
+            entry["cls_id"] = new_id
+            entry["name"] = target
+            entry["reclassified"] = True
+            report["boxes_reclassified"] += 1
+            changed = True
     return changed
 
 
