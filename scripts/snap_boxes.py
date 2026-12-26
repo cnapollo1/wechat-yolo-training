@@ -971,47 +971,53 @@ def filter_blank_avatars(entries, rule, class_names, rgb_img, report, image_name
     return changed
 
 
-def trim_redpacket_name_overlap(entries, rule, report, image_name="") -> bool:
-    """红包框与上方 name_label 重叠时，将红包框上边裁到姓名框下边，避免框住姓名。"""
+def _recompute_out_line(rec, W, H):
+    x1, y1, x2, y2 = rec["box"]
+    rec["out_line"] = (f"{rec['cls_id']} {(x1 + x2) / 2 / W:.6f} {(y1 + y2) / 2 / H:.6f} "
+                       f"{(x2 - x1) / W:.6f} {(y2 - y1) / H:.6f}")
+
+
+def trim_name_label_overlaps_records(records, rule, report, W, H, image_name="") -> bool:
+    """其它分类框与 name_label 相交时裁剪其它框，保证 name_label 不被其它分类重叠。"""
     if not rule or not rule.get("enabled", True):
         return False
-    classes = set(rule.get("classes") or ["redpacket", "redpacket_self"])
     name_classes = set(rule.get("name_classes") or ["name_label"])
-    min_h = float(rule.get("min_height", 120))
-    names = [e for e in entries if not e.get("malformed") and not e.get("merged")
-             and e.get("name") in name_classes]
+    exclude = set(rule.get("exclude_classes") or [])
+    min_h = float(rule.get("min_height", 30))
+    names = [r for r in records if r.get("name") in name_classes
+             and not r.get("overlap_dropped")]
     changed = False
-    for entry in entries:
-        if entry.get("malformed") or entry.get("merged"):
+    for rec in records:
+        if rec.get("name") in name_classes or rec.get("name") in exclude:
             continue
-        if entry.get("name") not in classes:
+        if rec.get("overlap_dropped"):
             continue
-        x1, y1, x2, y2 = entry["box"]
-        overlapping = []
-        for n in names:
-            nx1, ny1, nx2, ny2 = n["box"]
-            if min(x2, nx2) - max(x1, nx1) <= 0:
+        bx1, by1, bx2, by2 = rec["box"]
+        for nm in names:
+            nx1, ny1, nx2, ny2 = nm["box"]
+            if min(bx2, nx2) - max(bx1, nx1) <= 0:
                 continue
-            if min(y2, ny2) - max(y1, ny1) <= 0:
+            if min(by2, ny2) - max(by1, ny1) <= 0:
                 continue
-            if (ny1 + ny2) / 2.0 < (y1 + y2) / 2.0:
-                overlapping.append(n)
-        if not overlapping:
-            continue
-        new_y1 = max(y1, max(n["box"][3] for n in overlapping))
-        if new_y1 <= y1:
-            continue
-        if y2 - new_y1 < min_h:
-            continue
-        entry["box"] = [x1, new_y1, x2, y2]
-        entry["reclassified"] = True
-        report["items"].append({
-            "image": image_name, "class": entry.get("name"),
-            "before": [float(x1), float(y1), float(x2), float(y2)],
-            "after": [float(x1), float(new_y1), float(x2), float(y2)],
-            "flag": True, "error": None, "band": None,
-        })
-        changed = True
+            old = [bx1, by1, bx2, by2]
+            if (by1 + by2) / 2.0 >= (ny1 + ny2) / 2.0:
+                new_y1 = max(by1, ny2)
+                new_y2 = by2
+            else:
+                new_y1 = by1
+                new_y2 = min(by2, ny1)
+            if new_y2 - new_y1 < min_h:
+                continue
+            bx1, by1, bx2, by2 = bx1, new_y1, bx2, new_y2
+            rec["box"] = [bx1, by1, bx2, by2]
+            _recompute_out_line(rec, W, H)
+            report["items"].append({
+                "image": image_name, "class": rec.get("name"),
+                "before": [float(v) for v in old],
+                "after": [float(bx1), float(by1), float(bx2), float(by2)],
+                "flag": True, "error": None, "band": None,
+            })
+            changed = True
     return changed
 
 
@@ -2412,7 +2418,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         avatar_filter_rule = rules.get("filter_avatar") or {}
         title_filter_rule = rules.get("filter_title_bar") or {}
         trunc_ts_rule = rules.get("filter_truncated_timestamps") or {}
-        trim_rp_rule = rules.get("trim_redpacket_name_overlap") or {}
+        trim_name_rule = rules.get("trim_name_label_overlap") or {}
         call_bubble_rule = rules.get("classify_call_record_bubble") or {}
         extra_rgb = (bool(img_infer_rule) and bool(img_infer_rule.get("enabled", True))) or (
             bool(sticker_text_rule) and bool(sticker_text_rule.get("enabled", True))) or (
@@ -2460,8 +2466,6 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             entries, filter_ga_rule, class_names, rgb_img, report, img_path.name)
         redpackets = classify_redpackets(
             entries, redpacket_rule, class_names, rgb_img, report)
-        trimmed_redpacket = trim_redpacket_name_overlap(
-            entries, trim_rp_rule, report, img_path.name)
         reclassified = classify_by_color(entries, classify_rule, class_names, rgb_img, report)
         reclassified = classify_cards(entries, card_cls_rule, class_names, rgb_img, report,
                                       card_templates) or reclassified
@@ -2503,7 +2507,7 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         changed = (spammed or reclassified or merged or inferred or sys_inferred
                    or ga_inferred or wecom_inferred or sides_fixed
                    or ga_filtered or validated or redpackets or clipped_ts or invites
-                   or avatars_filtered or title_filtered or trimmed_redpacket)
+                   or avatars_filtered or title_filtered)
         # 存在群公告条时，内容上边界下移到群公告条下方（标题栏分隔线随之下移）
         eff_boundary_rule = boundary_rule
         if (boundary_rule and boundary_rule.get("enabled", True)
@@ -2641,6 +2645,9 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                     f"{(rx2 - rx1) / W:.6f} {(ry2 - ry1) / H:.6f}")
             box_records.extend(img_inferred_records)
             records.extend(img_inferred_records)
+            changed = True
+        if trim_name_label_overlaps_records(
+                box_records, trim_name_rule, report, W, H, img_path.name):
             changed = True
         if resolve_overlaps(box_records, rules.get("overlap_resolve"), img_path.name, report):
             changed = True

@@ -1398,19 +1398,30 @@ class RuleFixAdditionalTests(unittest.TestCase):
         self.assertAlmostEqual((yc - h / 2) * 2436, 1236, delta=3)
         self.assertAlmostEqual((yc + h / 2) * 2436, 1578, delta=3)
 
-    def test_trim_redpacket_over_name_label(self):
-        names = {8: "redpacket", 13: "name_label"}
-        rules = {"trim_redpacket_name_overlap": {
-            "enabled": True, "classes": ["redpacket"],
-            "name_classes": ["name_label"], "min_height": 120}}
+    def test_trim_name_label_overlap_all_classes(self):
+        names = {0: "bubble_text", 8: "redpacket", 13: "name_label", 37: "file_card"}
+        rules = {"trim_name_label_overlap": {
+            "enabled": True, "name_classes": ["name_label"],
+            "exclude_classes": ["title_bar", "group_announcement"], "min_height": 30}}
         img = Image.new("RGB", (1126, 2436), (237, 237, 237))
         lines = [self._yline(8, 193, 1549, 905, 1896),
-                 self._yline(13, 198, 1546, 335, 1605)]
+                 self._yline(0, 190, 1590, 700, 1720),
+                 self._yline(37, 193, 845, 900, 1200),
+                 self._yline(13, 198, 1546, 335, 1605),
+                 self._yline(13, 198, 900, 350, 960)]
         rep, out = self._run(img, "rpname", lines, rules, names)
+        boxes = {(int(p[0]), round((float(p[1]) - float(p[3]) / 2) * 1126)): p for p in out}
+        # 红包与上方 name_label 重叠：裁到姓名框下方
         rp = [p for p in out if int(p[0]) == 8][0]
         xc, yc, w, h = map(float, rp[1:])
         self.assertAlmostEqual((yc - h / 2) * 2436, 1605, delta=2)
-        self.assertAlmostEqual((yc + h / 2) * 2436, 1896, delta=2)
+        # 普通文字气泡与上方 name_label 重叠也要裁剪
+        bt = [p for p in out if int(p[0]) == 0 and float(p[2]) * 2436 > 1600][0]
+        xc, yc, w, h = map(float, bt[1:])
+        self.assertAlmostEqual((yc - h / 2) * 2436, 1605, delta=2)
+        fc = [p for p in out if int(p[0]) == 37][0]
+        xc, yc, w, h = map(float, fc[1:])
+        self.assertAlmostEqual((yc - h / 2) * 2436, 960, delta=2)
 
     def test_filter_truncated_timestamp_and_system_reclass(self):
         from PIL import ImageDraw

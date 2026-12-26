@@ -410,12 +410,12 @@ filter_truncated_timestamps:
   boundary_tolerance: 3
   system_keywords: [撤回, 拍了拍, 已添加, 加入了群聊, 领取了, 通过了你的朋友验证, 以下为新消息]
 
-trim_redpacket_name_overlap:
-  # 红包自定义封面外接框容易压住上方的 name_label；与姓名重叠时把红包框上边裁到姓名框下方
+trim_name_label_overlap:
+  # 名称框不能被其它分类框重叠：其它框与 name_label 相交时，按上下关系裁掉相交的一边
   enabled: true
-  classes: [redpacket, redpacket_self]
   name_classes: [name_label]
-  min_height: 120
+  exclude_classes: [title_bar, group_announcement, wecom_icon, unread_badge]
+  min_height: 30
 
 filter_title_bar:
   # 标题栏只在屏幕顶部；模型偶尔把底部图片误判成 title_bar，需丢弃
