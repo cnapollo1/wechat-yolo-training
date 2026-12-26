@@ -1057,6 +1057,13 @@ def filter_truncated_timestamps(entries, rule, class_names, rgb_img, report,
             continue
         texts = _ocr_crop_texts(rgb_img, [x1, cy1, x2, cy2])
         joined = "".join(texts) if texts else ""
+        if not joined:
+            # 贴边截断的文字直接用贴合框 OCR 常读不出，向上/下扩展一点再试
+            ih, iw = rgb_img.size[1], rgb_img.size[0]
+            wide_box = [max(0.0, x1 - 20.0), max(0.0, y1 - 12.0),
+                        min(float(iw), x2 + 20.0), min(float(ih), y2 + 40.0)]
+            wide_texts = _ocr_crop_texts(rgb_img, wide_box)
+            joined = "".join(wide_texts) if wide_texts else ""
         if name == "timestamp":
             if joined and any(k in joined for k in sys_kw):
                 target = "system_notification"

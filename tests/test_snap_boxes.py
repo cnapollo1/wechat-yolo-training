@@ -1454,6 +1454,38 @@ class RuleFixAdditionalTests(unittest.TestCase):
                              patches={"_ocr_crop_texts": ["你撤回了一条消息"]})
         self.assertEqual([int(p[0]) for p in out2b], [11])
 
+    def test_truncated_inferred_system_notification_uses_expanded_ocr(self):
+        # 底部截断的 timestamp 被 infer_system_notifications 误补成 system_notification 时，
+        # 贴合框 OCR 为空但扩大一点能读到时间，仍应丢弃
+        from PIL import ImageDraw
+        names = {11: "system_notification", 14: "timestamp"}
+        rules = {
+            "resolution": [1126, 2436],
+            "boundary": {"enabled": True, "y_min": 264, "y_max": 2141},
+            "filter_truncated_timestamps": {
+                "enabled": True, "classes": ["timestamp", "system_notification"],
+                "min_height": 45, "boundary_tolerance": 3,
+                "system_keywords": ["撤回了一条消息"]}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img).rectangle([403, 2099, 721, 2141], fill=(150, 150, 150))
+        calls = []
+        def fake_ocr(im, box):
+            calls.append([round(v) for v in box])
+            if box[3] - box[1] <= 43:
+                return []
+            return ["12月8", "10:13"]
+        img.save(self.images / "truncsys.png")
+        (self.labels / "truncsys.txt").write_text(
+            self._yline(11, 403, 2099, 721, 2141) + "\n")
+        from unittest.mock import patch
+        base = {"resolution": [1126, 2436], "classes": {}, "bands": {}}
+        base.update(rules)
+        with patch.object(snap_boxes, "_ocr_crop_texts", side_effect=fake_ocr):
+            snap_boxes.process_labels(self.images, self.labels, base, names, apply=True)
+        out = [l for l in (self.labels / "truncsys.txt").read_text().splitlines() if l.strip()]
+        self.assertEqual(out, [])
+        self.assertGreaterEqual(len(calls), 2)
+
     def test_validate_video_without_evidence_reverts_to_image(self):
         from PIL import ImageDraw
         names = {2: "bubble_image", 4: "bubble_video", 20: "bubble_image_self",
