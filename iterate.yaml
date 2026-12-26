@@ -6,7 +6,7 @@ val_labels: dataset/labels/val
 pool_raw: pool/raw
 pool_index: pool/index.json
 rounds_dir: rounds
-current_model: runs/train/wechat-yolo-r04/weights/best.pt
+current_model: runs/train/wechat-yolo-r04-5/weights/best.pt
 
 data:
   # 当前只使用 iPhone 截屏（1126×2436）训练/验证，不用安卓截屏
