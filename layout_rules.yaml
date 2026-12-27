@@ -15,6 +15,8 @@ classes:
   bubble_text_self:   {x2: 930, height_ladder: [129, 261, 674], max_height_delta: 30}
   bubble_voice_self:  {x2: 931, height: 128}
   group_announcement: {box: [17, 292, 1091, 432]}
+  # 群邀请卡片左边统一对齐（避免模型框连到头像）
+  group_invite_card:  {x1: 190}
   # 时间戳必须水平居中（非居中判定为误检，直接丢弃）
   timestamp:          {center_x: 563, max_center_offset: 20}
 
@@ -92,7 +94,9 @@ classify_type:
     min_blue_px: 300
     min_bbox_width: 200
   map_location:
-    from: [card_share, card_share_self]
+    from: [card_share, card_share_self, link_card, link_card_self, file_card, file_card_self]
+    # OCR 出现地图品牌文字时也判位置卡片（覆盖被截断、pin 不完整的卡片）
+    keywords: [高德地图, 腾讯地图, 高德地图位置]
     min_pin_px: 300
     # 地图 pin 只在内容区(y>=264)里找，避免标题栏蓝色“企业微信”图标被误判为 pin
     pin_y_min: 264
@@ -489,3 +493,27 @@ infer_notification_banner:
   height: 119
   keywords: [新消息, 群公告, "@"]
   min_white_frac: 0.6
+
+classify_miniprogram_card:
+  # 小程序分享卡片被模型判成 bubble_text/bubble_image 时：底部白色页脚 + OCR “小程序” + 有彩色内容
+  enabled: true
+  from: [bubble_text, bubble_text_self, bubble_image, bubble_image_self, card_share, card_share_self]
+  token_suffix: 小程序
+  min_width: 400
+  min_height: 250
+  min_bottom_white_frac: 0.35
+  min_colored_frac: 0.08
+  to: card_share
+
+expand_to_white_bg:
+  # 气泡/卡片框按白色背景区域向外补齐（顶部被标题栏裁切、底部/左右白底未包全）
+  enabled: true
+  classes: [bubble_text, bubble_text_self, card_share, card_share_self, link_card, link_card_self,
+            file_card, file_card_self, group_invite_card, group_invite_card_self,
+            tencent_meeting_card, tencent_meeting_card_self, map_location, map_location_self]
+  white_threshold: 250
+  max_sat: 12
+  row_white_frac: 0.35
+  col_white_frac: 0.55
+  y_min: 264
+  y_max: 2141

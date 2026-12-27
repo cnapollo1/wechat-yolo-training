@@ -1791,6 +1791,66 @@ class RuleFixAdditionalTests(unittest.TestCase):
         out2 = [p for p in out2 if p]
         self.assertEqual([int(p[0]) for p in out2], [18])
 
+    def test_classify_miniprogram_card_from_footer_and_ocr(self):
+        from PIL import ImageDraw
+        names = {0: "bubble_text", 2: "bubble_image", 7: "card_share"}
+        rules = {"classify_miniprogram_card": {
+            "enabled": True,
+            "from": ["bubble_text", "bubble_text_self", "bubble_image", "bubble_image_self"],
+            "token_suffix": "小程序", "min_width": 400, "min_height": 250,
+            "min_bottom_white_frac": 0.35, "min_colored_frac": 0.08, "to": "card_share"}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([190, 800, 900, 1600], fill=(255, 255, 255))
+        d.rectangle([190, 800, 900, 1250], fill=(220, 80, 40))  # 彩色卡片内容
+        _, out = self._run(img, "mp_card", [self._yline(0, 190, 800, 900, 1600)],
+                           rules, names,
+                           patches={"_ocr_crop_texts": ["赵云与阿斗", "S小程序"]})
+        self.assertEqual([int(p[0]) for p in out], [7])
+
+    def test_map_location_keyword_reclassifies_link_and_file_card(self):
+        from PIL import Image
+        names = {33: "direct_link", 35: "map_location", 37: "file_card", 43: "link_card"}
+        rules = {"classify_type": {"enabled": True,
+                                   "map_location": {"from": ["link_card", "link_card_self",
+                                                             "file_card", "file_card_self"],
+                                                    "keywords": ["高德地图", "腾讯地图"]}}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        _, out = self._run(img, "mapkw_link", [self._yline(43, 193, 1193, 909, 1595)],
+                           rules, names, patches={"_ocr_crop_texts": ["龙胜篮球馆", "高德地图"]})
+        self.assertEqual([int(p[0]) for p in out], [35])
+        _, out2 = self._run(img, "mapkw_file", [self._yline(37, 209, 264, 923, 494)],
+                            rules, names, patches={"_ocr_crop_texts": ["腾讯地图"]})
+        self.assertEqual([int(p[0]) for p in out2], [35])
+
+    def test_group_invite_card_x1_snapped(self):
+        from PIL import Image
+        names = {41: "group_invite_card"}
+        rules = {"classes": {"group_invite_card": {"x1": 190}}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        _, out = self._run(img, "gi_x1", [self._yline(41, 162, 1230, 904, 1572)], rules, names)
+        self.assertEqual(len(out), 1)
+        xc, yc, w, h = map(float, out[0][1:])
+        self.assertAlmostEqual((xc - w / 2) * 1126, 190, delta=1)
+
+    def test_expand_to_white_bg_covers_white_bubble_edges(self):
+        from PIL import ImageDraw
+        names = {0: "bubble_text", 1: "bubble_text_self"}
+        rules = {"expand_to_white_bg": {
+            "enabled": True, "classes": ["bubble_text", "bubble_text_self"],
+            "white_threshold": 250, "max_sat": 12,
+            "row_white_frac": 0.35, "col_white_frac": 0.55,
+            "y_min": 264, "y_max": 2141}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([201, 265, 981, 503], fill=(255, 255, 255))
+        _, out = self._run(img, "wb", [self._yline(0, 190, 288, 977, 487)], rules, names)
+        self.assertEqual(len(out), 1)
+        xc, yc, w, h = map(float, out[0][1:])
+        self.assertAlmostEqual((yc - h / 2) * 2436, 265, delta=2)
+        self.assertAlmostEqual((yc + h / 2) * 2436, 503, delta=2)
+        self.assertAlmostEqual((xc + w / 2) * 1126, 981, delta=2)
+
     def test_infer_short_timestamp_near_top_with_wide_ocr_fallback(self):
         from PIL import ImageDraw
         from unittest.mock import patch

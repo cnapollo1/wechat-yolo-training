@@ -799,6 +799,58 @@ def classify_card_like_images(entries, rule, class_names, rgb_img, report, templ
     return changed
 
 
+def classify_miniprogram_cards(entries, rule, class_names, rgb_img, report) -> bool:
+    """小程序分享卡片：底部白色页脚 + OCR “小程序” + 有彩色内容 → card_share(_self)。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    name_to_id = {v: k for k, v in class_names.items()}
+    from_names = set(rule.get("from") or [])
+    suffix = str(rule.get("token_suffix", "小程序"))
+    min_w = float(rule.get("min_width", 400))
+    min_h = float(rule.get("min_height", 250))
+    min_bottom = float(rule.get("min_bottom_white_frac", 0.35))
+    min_colored = float(rule.get("min_colored_frac", 0.08))
+    target = str(rule.get("to", "card_share"))
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged") or entry.get("reclassified"):
+            continue
+        name = entry.get("name")
+        if name not in from_names:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        if x2 - x1 < min_w or y2 - y1 < min_h:
+            continue
+        ix1, iy1 = max(0, int(round(x1))), max(0, int(round(y1)))
+        ix2, iy2 = min(arr.shape[1], int(round(x2))), min(arr.shape[0], int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        texts = _ocr_crop_texts(rgb_img, entry["box"]) or []
+        if not any(str(t).strip().rstrip("，,。.").endswith(suffix) for t in texts):
+            continue
+        sub = arr[iy1:iy2, ix1:ix2]
+        h = sub.shape[0]
+        bottom = sub[int(h * 0.8):]
+        white = ((bottom.min(axis=2) >= 245)
+                 & ((bottom.max(axis=2) - bottom.min(axis=2)) <= 15))
+        if float(white.mean()) < min_bottom:
+            continue
+        sat = sub.max(axis=2) - sub.min(axis=2)
+        if float((sat > 35).mean()) < min_colored:
+            continue
+        target_name = target + ("_self" if str(name).endswith("_self") else "")
+        if target_name == name:
+            continue
+        if _reclassify_entry(entry, target_name, name_to_id, report):
+            changed = True
+    return changed
+
+
 def classify_namecards(entries, rule, class_names, rgb_img, report) -> bool:
     """客服/个人名片卡片被误判成 sticker/bubble_image 时按 OCR 关键词改为 card_share(_self)。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -1007,6 +1059,65 @@ def _recompute_out_line(rec, W, H):
     x1, y1, x2, y2 = rec["box"]
     rec["out_line"] = (f"{rec['cls_id']} {(x1 + x2) / 2 / W:.6f} {(y1 + y2) / 2 / H:.6f} "
                        f"{(x2 - x1) / W:.6f} {(y2 - y1) / H:.6f}")
+
+
+def expand_to_white_bg_records(records, rule, report, W, H, image_name="") -> bool:
+    """把气泡/卡片框按白色背景区域向外补齐（逐边扫描连续白底，避免跨到相邻白元素）。"""
+    if not rule or not rule.get("enabled", True):
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    # 需要原图像素，由 process_labels 注入到 rule["_rgb"]（见调用处）
+    rgb = rule.get("_rgb")
+    if rgb is None:
+        return False
+    arr = np.asarray(rgb).astype(int)
+    white = ((arr.min(axis=2) >= int(rule.get("white_threshold", 250)))
+             & ((arr.max(axis=2) - arr.min(axis=2)) <= int(rule.get("max_sat", 12))))
+    classes = set(rule.get("classes") or [])
+    row_th = float(rule.get("row_white_frac", 0.35))
+    col_th = float(rule.get("col_white_frac", 0.55))
+    y_min = int(rule.get("y_min", 264))
+    y_max = int(rule.get("y_max", 2141))
+    changed = False
+    for rec in records:
+        if rec.get("overlap_dropped") or rec.get("name") not in classes:
+            continue
+        x1, y1, x2, y2 = rec["box"]
+        ix1 = max(0, int(round(x1))); iy1 = max(y_min, int(round(y1)))
+        ix2 = min(W - 1, int(round(x2))); iy2 = min(y_max, int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        yy = iy1 - 1
+        while yy >= y_min and white[yy, ix1:ix2 + 1].mean() >= row_th:
+            yy -= 1
+        ny1 = yy + 1
+        yy = iy2 + 1
+        while yy <= y_max and white[yy, ix1:ix2 + 1].mean() >= row_th:
+            yy += 1
+        ny2 = yy - 1
+        xx = ix1 - 1
+        while xx >= 0 and white[ny1:ny2 + 1, xx].mean() >= col_th:
+            xx -= 1
+        nx1 = xx + 1
+        xx = ix2 + 1
+        while xx < W and white[ny1:ny2 + 1, xx].mean() >= col_th:
+            xx += 1
+        nx2 = xx - 1
+        nb = [float(nx1), float(ny1), float(nx2), float(ny2)]
+        if all(abs(nb[i] - rec["box"][i]) <= 0.5 for i in range(4)):
+            continue
+        old = [float(v) for v in rec["box"]]
+        rec["box"] = nb
+        _recompute_out_line(rec, W, H)
+        report["items"].append({
+            "image": image_name, "class": rec.get("name"),
+            "before": old, "after": nb, "flag": False, "error": None, "band": None,
+        })
+        changed = True
+    return changed
 
 
 def trim_name_label_overlaps_records(records, rule, report, W, H, image_name="") -> bool:
@@ -2379,6 +2490,11 @@ def classify_by_color(entries, rule, class_names, rgb_img, report) -> bool:
                 gm = ((pg > 140) & (pg - pr > 50) & (pg - pb > 40)).astype(np.uint8)
                 if int(gm.sum()) >= int(map_cfg.get("green_min_px", 1500)):
                     pin_ok = _pin_shape_ok(gm, map_cfg, prefix="green")
+            if not pin_ok and map_cfg.get("keywords"):
+                texts = _ocr_crop_texts(rgb_img, entry["box"])
+                joined = "".join(texts).replace(" ", "") if texts else ""
+                if any(str(k).replace(" ", "") in joined for k in map_cfg["keywords"]):
+                    pin_ok = True
             if pin_ok:
                 target = "map_location"
         if target is None:
@@ -2702,6 +2818,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         trunc_ts_rule = rules.get("filter_truncated_timestamps") or {}
         ts_text_rule = rules.get("validate_timestamp_text") or {}
         clipped_bubble_rule = rules.get("classify_clipped_bubble") or {}
+        miniprogram_rule = rules.get("classify_miniprogram_card") or {}
+        white_bg_rule = rules.get("expand_to_white_bg") or {}
         banner_infer_rule = rules.get("infer_notification_banner") or {}
         trim_name_rule = rules.get("trim_name_label_overlap") or {}
         call_bubble_rule = rules.get("classify_call_record_bubble") or {}
@@ -2727,7 +2845,9 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             bool(sticker_rule) and bool(sticker_rule.get("enabled", True))) or (
             (rules.get("validate_timestamp_text") or {}).get("enabled", bool(rules.get("validate_timestamp_text")))) or (
             (rules.get("classify_clipped_bubble") or {}).get("enabled", bool(rules.get("classify_clipped_bubble")))) or (
-            (rules.get("infer_notification_banner") or {}).get("enabled", bool(rules.get("infer_notification_banner"))))
+            (rules.get("infer_notification_banner") or {}).get("enabled", bool(rules.get("infer_notification_banner")))) or (
+            (rules.get("classify_miniprogram_card") or {}).get("enabled", bool(rules.get("classify_miniprogram_card")))) or (
+            (rules.get("expand_to_white_bg") or {}).get("enabled", bool(rules.get("expand_to_white_bg"))))
         card_rule = rules.get("card_share_link_icon") or {}
         card_enabled = bool(card_rule) and bool(card_rule.get("enabled", True))
         need_pixels = any(rule.get("fit_text_right") for rule in row_rules) or (
@@ -2759,6 +2879,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                                       card_templates) or reclassified
         reclassified = classify_card_like_images(
             entries, image_cards_rule, class_names, rgb_img, report, card_templates) or reclassified
+        reclassified = classify_miniprogram_cards(
+            entries, miniprogram_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_transfer_cards(
             entries, transfer_rule_img, class_names, rgb_img, report,
             templates=transfer_templates) or reclassified
@@ -2945,6 +3067,10 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             box_records.extend(img_inferred_records)
             records.extend(img_inferred_records)
             changed = True
+        if white_bg_rule and white_bg_rule.get("enabled", True):
+            wb_rule = dict(white_bg_rule); wb_rule["_rgb"] = rgb_img
+            if expand_to_white_bg_records(box_records, wb_rule, report, W, H, img_path.name):
+                changed = True
         if trim_name_label_overlaps_records(
                 box_records, trim_name_rule, report, W, H, img_path.name):
             changed = True
