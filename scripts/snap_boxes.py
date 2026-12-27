@@ -138,7 +138,8 @@ def merge_row_boxes(entries, row_rules, image_name, report, gray_img=None) -> bo
     return changed
 
 
-def infer_missing_name_labels(entries, rule, class_names, W, H, gray_img, image_name, report) -> bool:
+def infer_missing_name_labels(entries, rule, class_names, W, H, gray_img, image_name, report,
+                               rgb_img=None) -> bool:
     """头像旁边有发送者名称文字但未检出 name_label 时，按文字像素自动补框。"""
     if not rule or not rule.get("enabled", True) or gray_img is None:
         return False
@@ -176,6 +177,21 @@ def infer_missing_name_labels(entries, rule, class_names, W, H, gray_img, image_
         if y1 <= y0 or right <= left:
             continue
         crop = gray_img.crop((left, y0, right, y1)).point(lambda v: 255 if v < 205 else 0)
+        if rgb_img is not None:
+            # 排除右侧绿色提醒胶囊等彩色文字像素，只保留昵称的灰/橙色文字
+            try:
+                import numpy as _np
+                _rc = _np.asarray(rgb_img.crop((left, y0, right, y1))).astype(int)
+                _m = _np.asarray(crop).copy()
+                _gdom = ((_rc[:, :, 1] - _rc[:, :, 0] > 25)
+                         & (_rc[:, :, 1] - _rc[:, :, 2] > 15))
+                _bd = ((_rc[:, :, 2] - _rc[:, :, 0] > 25)
+                       & (_rc[:, :, 2] - _rc[:, :, 1] > 10))
+                _m[_gdom | _bd] = 0
+                from PIL import Image as _Image
+                crop = _Image.fromarray(_m)
+            except Exception:
+                pass
         bbox = crop.getbbox()
         if bbox is None:
             continue
@@ -364,6 +380,22 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
         if any(_box_overlap_area((x1, y1, x2, y2), e["box"]) /
                max(1.0, _box_area((x1, y1, x2, y2))) >= 0.3 for e in existing_sys):
             continue
+        skip_cls = set(rule.get("skip_overlap_classes") or [])
+        if skip_cls:
+            blk_box = [x1, y1, x2, y2]
+            blk_area = max(1.0, _box_area(blk_box))
+            skip = False
+            for e in entries:
+                if e.get("malformed") or e.get("merged") or e.get("inferred_system"):
+                    continue
+                if e.get("name") not in skip_cls:
+                    continue
+                inter = _box_overlap_area(blk_box, e["box"])
+                if inter / min(blk_area, max(1.0, _box_area(e["box"]))) >= float(rule.get("skip_overlap_ratio", 0.15)):
+                    skip = True
+                    break
+            if skip:
+                continue
         box = [max(0.0, x1 - pad_x), max(0.0, y1 - pad_y),
                min(float(W), x2 + pad_x), min(float(H), y2 + pad_y)]
         if rule.get("min_bg_frac") is not None or rule.get("max_colored_frac") is not None:
@@ -818,7 +850,7 @@ def classify_miniprogram_cards(entries, rule, class_names, rgb_img, report) -> b
     target = str(rule.get("to", "card_share"))
     changed = False
     for entry in entries:
-        if entry.get("malformed") or entry.get("merged") or entry.get("reclassified"):
+        if entry.get("malformed") or entry.get("merged"):
             continue
         name = entry.get("name")
         if name not in from_names:
@@ -1300,6 +1332,158 @@ def infer_notification_banners(entries, rule, class_names, rgb_img, report, boun
     return True
 
 
+def filter_system_overlap(entries, rule, report, image_name="") -> bool:
+    """系统通知框压在头像/右侧提醒上时丢弃（误标整行）。"""
+    if not rule or not rule.get("enabled", True):
+        return False
+    sys_name = str(rule.get("system_class", "system_notification"))
+    others = set(rule.get("overlap_classes") or [])
+    thr = float(rule.get("min_overlap_of_smaller", 0.15))
+    changed = False
+    for e in entries:
+        if e.get("malformed") or e.get("merged") or e.get("name") != sys_name:
+            continue
+        sb = e["box"]; sa = max(1.0, _box_area(sb))
+        for o in entries:
+            if o is e or o.get("malformed") or o.get("merged") or o.get("name") not in others:
+                continue
+            ob = o["box"]; inter = _box_overlap_area(sb, ob)
+            if inter <= 0:
+                continue
+            small = min(sa, max(1.0, _box_area(ob)))
+            if inter / small >= thr:
+                e["merged"] = True
+                report["boxes_dropped"] += 1
+                report["items"].append({
+                    "image": image_name, "class": sys_name,
+                    "before": [float(v) for v in sb], "after": None,
+                    "flag": False, "error": None, "band": None,
+                    "dropped": True, "reason": "system_overlap_" + str(o.get("name")),
+                })
+                changed = True
+                break
+    return changed
+
+
+def reclassify_map_cards_records(records, rule, class_names, rgb_img, report, image_name="") -> bool:
+    """模型漏检后补出的图片/卡片记录，若 OCR 含地图关键词则改判 map_location(_self)。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    map_cfg = rule.get("map_location") or {}
+    keywords = [str(k).replace(" ", "") for k in (map_cfg.get("keywords") or [])]
+    if not keywords:
+        return False
+    map_from = set(map_cfg.get("from") or [])
+    name_to_id = {v: k for k, v in class_names.items()}
+    changed = False
+    for rec in records:
+        if rec.get("overlap_dropped") or rec.get("name") not in map_from:
+            continue
+        texts = _ocr_crop_texts(rgb_img, rec["box"]) or []
+        joined = "".join(texts).replace(" ", "")
+        if not any(k in joined for k in keywords):
+            continue
+        target = "map_location" + ("_self" if str(rec["name"]).endswith("_self") else "")
+        new_id = name_to_id.get(target)
+        if new_id is None or target == rec["name"]:
+            continue
+        rec["name"] = target
+        rec["cls_id"] = new_id
+        _recompute_out_line(rec, rec.get("_W", 1126), rec.get("_H", 2436))
+        report["boxes_reclassified"] = report.get("boxes_reclassified", 0) + 1
+        changed = True
+    return changed
+
+
+def validate_narrow_system_timestamps(entries, rule, class_names, rgb_img, report) -> bool:
+    """窄居中的 system_notification 若 OCR 读成日期/时间/星期，改回 timestamp。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    import re as _re
+    from_names = set(rule.get("classes") or ["system_notification"])
+    target = str(rule.get("target", "timestamp"))
+    max_h = float(rule.get("max_height", 90)); max_w = float(rule.get("max_width", 460))
+    tol = float(rule.get("center_tolerance", 30))
+    pattern = _re.compile(
+        r"(?:\d{1,4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日|"
+        r"\d{1,2}\s*[:：]\s*\d{2}|昨天|今天|星期[一二三四五六日天]|上午|下午|晚上")
+    name_to_id = {v: k for k, v in class_names.items()}
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged"):
+            continue
+        if entry.get("name") not in from_names:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        if (y2 - y1) > max_h or (x2 - x1) > max_w:
+            continue
+        if abs((x1 + x2) / 2.0 - 563.0) > tol:
+            continue
+        texts = _ocr_crop_texts(rgb_img, entry["box"])
+        joined = "".join(texts) if texts else ""
+        if not (joined and pattern.search(joined)):
+            wide = [max(0.0, 563.0 - 180.0), max(0.0, y1 - 6.0),
+                    min(1126.0, 563.0 + 180.0), min(2436.0, y2 + 40.0)]
+            wtexts = _ocr_crop_texts(rgb_img, wide)
+            wjoined = "".join(wtexts) if wtexts else ""
+            if wjoined and pattern.search(wjoined):
+                joined = wjoined
+            else:
+                continue
+        if _reclassify_entry(entry, target, name_to_id, report):
+            changed = True
+    return changed
+
+
+def expand_system_notification(entries, rule, rgb_img, report) -> bool:
+    """系统通知框按框附近的灰色文字像素补齐左右边界。"""
+    if not rule or not rule.get("enabled", True) or rgb_img is None:
+        return False
+    try:
+        import numpy as np
+    except ImportError:
+        return False
+    arr = np.asarray(rgb_img).astype(int)
+    H, W = arr.shape[:2]
+    classes = set(rule.get("classes") or ["system_notification"])
+    margin = int(rule.get("search_margin", 80))
+    pad = float(rule.get("pad_x", 8))
+    lmin = float(rule.get("luma_min", 100)); lmax = float(rule.get("luma_max", 225))
+    smax = float(rule.get("sat_max", 50))
+    changed = False
+    for entry in entries:
+        if entry.get("malformed") or entry.get("merged") or entry.get("reclassified"):
+            continue
+        if entry.get("name") not in classes:
+            continue
+        x1, y1, x2, y2 = entry["box"]
+        ix1 = max(0, int(round(x1)) - margin); ix2 = min(W, int(round(x2)) + margin)
+        iy1 = max(0, int(round(y1))); iy2 = min(H, int(round(y2)))
+        if ix2 <= ix1 or iy2 <= iy1:
+            continue
+        reg = arr[iy1:iy2, ix1:ix2]
+        lum = reg.mean(axis=2); sat = reg.max(axis=2) - reg.min(axis=2)
+        mask = (lum >= lmin) & (lum <= lmax) & (sat <= smax)
+        ys, xs = np.where(mask)
+        if len(xs) == 0:
+            continue
+        tx1 = ix1 + int(xs.min()) - pad
+        tx2 = ix1 + int(xs.max()) + pad
+        nx1 = min(x1, tx1); nx2 = max(x2, tx2)
+        if nx1 >= x1 - 0.5 and nx2 <= x2 + 0.5:
+            continue
+        old = [float(v) for v in entry["box"]]
+        entry["box"] = [float(nx1), float(y1), float(nx2), float(y2)]
+        entry["reclassified"] = True
+        report["items"].append({
+            "image": "", "class": entry.get("name"), "before": old,
+            "after": [float(v) for v in entry["box"]],
+            "flag": True, "error": None, "band": None,
+        })
+        changed = True
+    return changed
+
+
 def validate_timestamp_texts(entries, rule, class_names, rgb_img, report) -> bool:
     """时间戳框的 OCR 必须是时间/日期/星期；读到其它文字时改判为 system_notification。"""
     if not rule or not rule.get("enabled", True) or rgb_img is None:
@@ -1322,6 +1506,15 @@ def validate_timestamp_texts(entries, rule, class_names, rgb_img, report) -> boo
         joined = "".join(texts) if texts else ""
         if not joined or pattern.search(joined):
             continue
+        # 窄时间戳贴合框 OCR 可能读残（如“星其星期”），放宽到居中区域再试一次
+        bx1, by1, bx2, by2 = entry["box"]
+        if (by2 - by1) <= 90 and (bx2 - bx1) <= 460:
+            wide_texts = _ocr_crop_texts(rgb_img, [
+                max(0.0, 563.0 - 180.0), max(0.0, by1 - 6.0),
+                min(1126.0, 563.0 + 180.0), min(2436.0, by2 + 40.0)])
+            wjoined = "".join(wide_texts) if wide_texts else ""
+            if wjoined and pattern.search(wjoined):
+                continue
         # OCR 只读出数字片段（如 "9."、"35"、"星期 15"）时仍视为时间戳
         cjk = sum(1 for ch in joined if "\u4e00" <= ch <= "\u9fff")
         has_digit = any(ch.isdigit() for ch in joined)
@@ -2477,24 +2670,28 @@ def classify_by_color(entries, rule, class_names, rgb_img, report) -> bool:
                     if len(cols) and int(cols.max() - cols.min() + 1) >= int(direct_cfg.get("min_bbox_width", 200)):
                         target = "direct_link"
         if target is None and name in map_from:
-            # 只在内容区(y>=pin_y_min)找地图 pin，排除标题栏蓝色“企业微信”图标
-            y_off = max(0, int(map_cfg.get("pin_y_min", 264)) - iy1)
-            if y_off >= sub.shape[0]:
-                continue
-            pr, pg, pb = r[y_off:], g[y_off:], b[y_off:]
-            pin = ((pb > 170) & (pb - pr > 80) & (pb - pg > 30)).astype(np.uint8)
-            pin_ok = False
-            if int(pin.sum()) >= int(map_cfg.get("min_pin_px", 300)) and map_cfg.get("blue_pin", True):
-                pin_ok = _pin_shape_ok(pin, map_cfg, prefix="blue")
-            if not pin_ok and map_cfg.get("green_pin", True):
-                gm = ((pg > 140) & (pg - pr > 50) & (pg - pb > 40)).astype(np.uint8)
-                if int(gm.sum()) >= int(map_cfg.get("green_min_px", 1500)):
-                    pin_ok = _pin_shape_ok(gm, map_cfg, prefix="green")
-            if not pin_ok and map_cfg.get("keywords"):
+            kw_ok = False
+            if map_cfg.get("keywords"):
                 texts = _ocr_crop_texts(rgb_img, entry["box"])
                 joined = "".join(texts).replace(" ", "") if texts else ""
-                if any(str(k).replace(" ", "") in joined for k in map_cfg["keywords"]):
-                    pin_ok = True
+                kw_ok = any(str(k).replace(" ", "") in joined for k in map_cfg["keywords"])
+            # 只在内容区(y>=pin_y_min)找地图 pin，排除标题栏蓝色“企业微信”图标
+            y_off = max(0, int(map_cfg.get("pin_y_min", 264)) - iy1)
+            pin_ok = False
+            if y_off < sub.shape[0]:
+                pr, pg, pb = r[y_off:], g[y_off:], b[y_off:]
+                pin = ((pb > 170) & (pb - pr > 80) & (pb - pg > 30)).astype(np.uint8)
+                if int(pin.sum()) >= int(map_cfg.get("min_pin_px", 300)) and map_cfg.get("blue_pin", True):
+                    pin_ok = _pin_shape_ok(pin, map_cfg, prefix="blue")
+                if not pin_ok and map_cfg.get("green_pin", True):
+                    gm = ((pg > 140) & (pg - pr > 50) & (pg - pb > 40)).astype(np.uint8)
+                    if int(gm.sum()) >= int(map_cfg.get("green_min_px", 1500)):
+                        pin_ok = _pin_shape_ok(gm, map_cfg, prefix="green")
+            # bubble_image 里的彩色图片容易误触发 pin 形状，这类必须 OCR 命中地图关键词
+            if name in ("bubble_image", "bubble_image_self") and not kw_ok:
+                pin_ok = False
+            if kw_ok:
+                pin_ok = True
             if pin_ok:
                 target = "map_location"
         if target is None:
@@ -2789,6 +2986,9 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             continue
         row_rules = rules.get("row_merge") or []
         infer_rule = rules.get("infer_name_label") or {}
+        sys_overlap_rule = rules.get("filter_system_overlap") or {}
+        narrow_sys_rule = rules.get("validate_narrow_system_timestamp") or {}
+        expand_sys_rule = rules.get("expand_system_notification") or {}
         classify_rule = rules.get("classify_type") or {}
         card_cls_rule = rules.get("classify_card") or {}
         card_cls_enabled = bool(card_cls_rule) and bool(card_cls_rule.get("enabled", True))
@@ -2847,7 +3047,9 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
             (rules.get("classify_clipped_bubble") or {}).get("enabled", bool(rules.get("classify_clipped_bubble")))) or (
             (rules.get("infer_notification_banner") or {}).get("enabled", bool(rules.get("infer_notification_banner")))) or (
             (rules.get("classify_miniprogram_card") or {}).get("enabled", bool(rules.get("classify_miniprogram_card")))) or (
-            (rules.get("expand_to_white_bg") or {}).get("enabled", bool(rules.get("expand_to_white_bg"))))
+            (rules.get("expand_to_white_bg") or {}).get("enabled", bool(rules.get("expand_to_white_bg")))) or (
+            (rules.get("validate_narrow_system_timestamp") or {}).get("enabled", bool(rules.get("validate_narrow_system_timestamp")))) or (
+            (rules.get("expand_system_notification") or {}).get("enabled", bool(rules.get("expand_system_notification"))))
         card_rule = rules.get("card_share_link_icon") or {}
         card_enabled = bool(card_rule) and bool(card_rule.get("enabled", True))
         need_pixels = any(rule.get("fit_text_right") for rule in row_rules) or (
@@ -2879,8 +3081,6 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                                       card_templates) or reclassified
         reclassified = classify_card_like_images(
             entries, image_cards_rule, class_names, rgb_img, report, card_templates) or reclassified
-        reclassified = classify_miniprogram_cards(
-            entries, miniprogram_rule, class_names, rgb_img, report) or reclassified
         reclassified = classify_transfer_cards(
             entries, transfer_rule_img, class_names, rgb_img, report,
             templates=transfer_templates) or reclassified
@@ -2900,6 +3100,8 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                                        video_template) or reclassified
         reclassified = classify_clipped_bubbles(
             entries, clipped_bubble_rule, class_names, rgb_img, report) or reclassified
+        reclassified = classify_miniprogram_cards(
+            entries, miniprogram_rule, class_names, rgb_img, report) or reclassified
         validated = validate_misclassified(
             entries, validate_cls_rule, class_names, rgb_img, report)
         clipped_ts = classify_clipped_timestamps(
@@ -2912,11 +3114,20 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
         title_filtered = filter_title_bars(entries, title_filter_rule, report, img_path.name)
         sides_fixed = fix_card_sides(entries, rules.get("fix_card_sides") or {}, class_names, report)
         merged = merge_row_boxes(entries, row_rules, img_path.name, report, gray_img=gray_img)
+        sys_overlap_dropped = filter_system_overlap(
+            entries, sys_overlap_rule, report, img_path.name)
         inferred = infer_missing_name_labels(
-            entries, infer_rule, class_names, W, H, gray_img, img_path.name, report)
+            entries, infer_rule, class_names, W, H, gray_img, img_path.name, report,
+            rgb_img=rgb_img)
         sys_inferred = infer_system_notifications(entries, sys_rule, class_names, rgb_img, report, img_path.name)
+        narrow_sys_ts = validate_narrow_system_timestamps(
+            entries, narrow_sys_rule, class_names, rgb_img, report)
+        sys_expanded = False
+        if expand_sys_rule and expand_sys_rule.get("enabled", True):
+            sys_expanded = expand_system_notification(entries, expand_sys_rule, rgb_img, report)
         records = []  # str（原样保留的行）或 box record dict
         changed = (spammed or reclassified or merged or inferred or sys_inferred
+                   or sys_overlap_dropped or narrow_sys_ts or sys_expanded
                    or ga_inferred or wecom_inferred or sides_fixed
                    or ga_filtered or validated or redpackets or clipped_ts or invites
                    or avatars_filtered or title_filtered)
@@ -3066,6 +3277,11 @@ def process_labels(images_dir, labels_dir, rules, class_names, apply: bool = Fal
                     f"{(rx2 - rx1) / W:.6f} {(ry2 - ry1) / H:.6f}")
             box_records.extend(img_inferred_records)
             records.extend(img_inferred_records)
+            changed = True
+        for rec in box_records:
+            rec["_W"] = W; rec["_H"] = H
+        if reclassify_map_cards_records(
+                box_records, classify_rule, class_names, rgb_img, report, img_path.name):
             changed = True
         if white_bg_rule and white_bg_rule.get("enabled", True):
             wb_rule = dict(white_bg_rule); wb_rule["_rgb"] = rgb_img

@@ -444,6 +444,33 @@ class ProcessLabelsTests(unittest.TestCase):
         # 误标 bubble_text 被删
         self.assertFalse(any(int(p[0]) == 0 for p in out))
 
+    def test_infer_system_notification_skips_block_overlapping_name_or_avatar(self):
+        from PIL import ImageDraw
+        rules = {"resolution": [1126, 2436], "classes": {},
+                 "infer_system_notification": {
+                     "enabled": True, "center_x": 563, "center_tolerance": 12,
+                     "y_min": 290, "y_max": 2165, "x_min": 60, "x_max": 1066,
+                     "luma_min": 120, "luma_max": 215, "sat_max": 60,
+                     "min_line_height": 25, "max_line_height": 75, "min_line_px": 150,
+                     "max_dark_frac": 0.03, "bg_min": 226, "bg_max": 246,
+                     "group_gap": 50, "pad_x": 8, "pad_y": 6,
+                     "skip_overlap_classes": ["avatar_other", "name_label"],
+                     "skip_overlap_ratio": 0.15}}
+        names = {11: "system_notification", 12: "avatar_other", 13: "name_label"}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([200, 320, 500, 360], fill=(170, 170, 170))
+        def yline(cls, x1, y1, x2, y2):
+            return f"{cls} {(x1+x2)/2/1126:.6f} {(y1+y2)/2/2436:.6f} {(x2-x1)/1126:.6f} {(y2-y1)/2436:.6f}"
+        self._write("sys_skip", 1126, 2436, [
+            yline(12, 36, 360, 162, 490),
+            yline(13, 198, 310, 510, 370)])
+        img.save(self.images / "sys_skip.png")
+        rep = snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        self.assertEqual(rep["boxes_system_inferred"], 0)
+        out = [int(l.split()[0]) for l in (self.labels / "sys_skip.txt").read_text().splitlines() if l.strip()]
+        self.assertNotIn(11, out)
+
     def test_infer_system_notification_replaces_mislabeled_bubble_quote(self):
         from PIL import ImageDraw
         rules = {"resolution": [1126, 2436], "classes": {},
@@ -1850,6 +1877,59 @@ class RuleFixAdditionalTests(unittest.TestCase):
         self.assertAlmostEqual((yc - h / 2) * 2436, 265, delta=2)
         self.assertAlmostEqual((yc + h / 2) * 2436, 503, delta=2)
         self.assertAlmostEqual((xc + w / 2) * 1126, 981, delta=2)
+
+    def test_filter_system_overlap_drops_false_system_box(self):
+        from PIL import Image
+        names = {11: "system_notification", 12: "avatar_other", 18: "notification_banner"}
+        rules = {"filter_system_overlap": {
+            "enabled": True, "system_class": "system_notification",
+            "overlap_classes": ["avatar_other", "notification_banner"],
+            "min_overlap_of_smaller": 0.15}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        _, out = self._run(img, "sys_overlap", [
+            self._yline(12, 36, 368, 162, 497),
+            self._yline(11, 52, 352, 1073, 433)], rules, names)
+        self.assertEqual([int(p[0]) for p in out], [12])
+
+    def test_expand_system_notification_covers_left_text_pixels(self):
+        from PIL import ImageDraw
+        names = {11: "system_notification"}
+        rules = {"expand_system_notification": {
+            "enabled": True, "classes": ["system_notification"],
+            "search_margin": 80, "pad_x": 8,
+            "luma_min": 100, "luma_max": 225, "sat_max": 50}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([109, 288, 1012, 300], fill=(175, 175, 175))
+        _, out = self._run(img, "sys_expand",
+                           [self._yline(11, 116, 274, 1034, 423)], rules, names)
+        xc, yc, w, h = map(float, out[0][1:])
+        self.assertAlmostEqual((xc - w / 2) * 1126, 101, delta=2)
+
+    def test_narrow_system_notification_becomes_timestamp_by_wide_ocr(self):
+        from PIL import Image
+        from unittest.mock import patch
+        names = {11: "system_notification", 14: "timestamp"}
+        rules = {"resolution": [1126, 2436], "classes": {},
+                 "validate_narrow_system_timestamp": {
+                     "enabled": True, "classes": ["system_notification"],
+                     "max_height": 90, "max_width": 460,
+                     "center_tolerance": 30, "target": "timestamp"}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        img.save(self.images / "narrow_sys.png")
+        (self.labels / "narrow_sys.txt").write_text(
+            self._yline(11, 420, 581, 706, 639) + "\n")
+        calls = []
+        def fake_ocr(im, box):
+            calls.append([round(v) for v in box])
+            return ["星其", "星期"] if len(calls) == 1 else ["星期日", "14:16"]
+        base = {"resolution": [1126, 2436], "classes": {}, "bands": {}}
+        base.update(rules)
+        with patch.object(snap_boxes, "_ocr_crop_texts", side_effect=fake_ocr):
+            snap_boxes.process_labels(self.images, self.labels, base, names, apply=True)
+        out = [l.split() for l in (self.labels / "narrow_sys.txt").read_text().splitlines() if l.strip()]
+        self.assertEqual([int(p[0]) for p in out], [14])
+        self.assertGreaterEqual(len(calls), 2)
 
     def test_infer_short_timestamp_near_top_with_wide_ocr_fallback(self):
         from PIL import ImageDraw

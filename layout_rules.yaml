@@ -94,7 +94,8 @@ classify_type:
     min_blue_px: 300
     min_bbox_width: 200
   map_location:
-    from: [card_share, card_share_self, link_card, link_card_self, file_card, file_card_self]
+    from: [card_share, card_share_self, link_card, link_card_self, file_card, file_card_self,
+           bubble_image, bubble_image_self]
     # OCR 出现地图品牌文字时也判位置卡片（覆盖被截断、pin 不完整的卡片）
     keywords: [高德地图, 腾讯地图, 高德地图位置]
     min_pin_px: 300
@@ -145,6 +146,9 @@ infer_system_notification:
   # 候选框必须主要是灰色/白色聊天背景，避免把图片条/图片上沿误补成系统提示
   min_bg_frac: 0.55
   max_colored_frac: 0.12
+  # 候选块压在头像/昵称/右侧提醒上时不补系统提示
+  skip_overlap_classes: [avatar_other, avatar_self, name_label, notification_banner]
+  skip_overlap_ratio: 0.15
 
 filter_group_announcement:
   # 群公告条必须有黄色喇叭图标 + 白底；单聊顶部链接/文件卡片被模型误判成群公告时丢弃
@@ -517,3 +521,29 @@ expand_to_white_bg:
   col_white_frac: 0.55
   y_min: 264
   y_max: 2141
+
+filter_system_overlap:
+  # 系统通知框不能压在头像/右侧提醒上（典型误标：把“头像旁昵称+右侧提醒”整行标成 system_notification）
+  enabled: true
+  system_class: system_notification
+  overlap_classes: [avatar_other, avatar_self, notification_banner]
+  min_overlap_of_smaller: 0.15
+
+validate_narrow_system_timestamp:
+  # 窄居中的 system_notification 若 OCR（放宽范围）读成日期/时间/星期，改回 timestamp
+  enabled: true
+  classes: [system_notification]
+  max_height: 90
+  max_width: 460
+  center_tolerance: 30
+  target: timestamp
+
+expand_system_notification:
+  # 系统通知框按框内/附近的灰色文字像素向左右补齐（例如左侧漏掉几个字像素）
+  enabled: true
+  classes: [system_notification]
+  search_margin: 80
+  pad_x: 8
+  luma_min: 100
+  luma_max: 225
+  sat_max: 50
