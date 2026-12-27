@@ -463,7 +463,7 @@
       "attributes": {}
     },
     {
-      "label": "link_card",
+      "label": "map_location",
       "shape_type": "rectangle",
       "flags": {},
       "points": [

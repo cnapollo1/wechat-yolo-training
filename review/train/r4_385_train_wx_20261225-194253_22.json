@@ -355,7 +355,7 @@
       "attributes": {}
     },
     {
-      "label": "bubble_text",
+      "label": "bubble_forward",
       "shape_type": "rectangle",
       "flags": {},
       "points": [
