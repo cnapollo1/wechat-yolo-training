@@ -1,0 +1,417 @@
+[
+  {
+    "file": "wx_20261226-205846_0006.png",
+    "why": "bubble_forward_self",
+    "chat_title": "三号四号",
+    "chat_type": "group",
+    "screen": 0,
+    "rare_scenes": [
+      "direct_link",
+      "link_card_self"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-205846_0011.png",
+    "why": "bubble_forward_self",
+    "chat_title": "三四五号",
+    "chat_type": "group",
+    "screen": 0,
+    "rare_scenes": [
+      "direct_link",
+      "link_card_self",
+      "wecom_icon"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0117.png",
+    "why": "bubble_video_self+group_invite_card",
+    "chat_title": "情绪稳定神器东⋯",
+    "chat_type": "single",
+    "screen": 0,
+    "rare_scenes": [
+      "bubble_video_self",
+      "bubble_voice_self",
+      "group_invite_card"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-171123_0030.png",
+    "why": "notification_banner",
+    "chat_title": "粤",
+    "chat_type": "group",
+    "screen": 2,
+    "rare_scenes": [
+      "notification_banner"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0013.png",
+    "why": "notification_banner",
+    "chat_title": "真武千年三区今晚7点⋯.",
+    "chat_type": "group",
+    "screen": 0,
+    "rare_scenes": [
+      "notification_banner"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0014.png",
+    "why": "notification_banner",
+    "chat_title": "真武千年三区今晚7点⋯.",
+    "chat_type": "group",
+    "screen": 1,
+    "rare_scenes": [
+      "notification_banner"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0094.png",
+    "why": "card_share",
+    "chat_title": "强哥信誉大商（接推广）",
+    "chat_type": "single",
+    "screen": 0,
+    "rare_scenes": [
+      "card_share",
+      "direct_link",
+      "file_card",
+      "group_invite_card"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0082.png",
+    "why": "redpacket",
+    "chat_title": "无忧深圳找工找活群2Q",
+    "chat_type": "group",
+    "screen": 2,
+    "rare_scenes": [
+      "bubble_video",
+      "redpacket",
+      "unread_badge",
+      "wecom_icon"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0042.png",
+    "why": "card_share",
+    "chat_title": "『墨武1』票药耐13355",
+    "chat_type": "group",
+    "screen": 2,
+    "rare_scenes": [
+      "bubble_video",
+      "card_share",
+      "redpacket"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0055.png",
+    "why": "card_share",
+    "chat_title": "帝王【寒客③群】",
+    "chat_type": "group",
+    "screen": 2,
+    "rare_scenes": [
+      "bubble_video",
+      "card_share",
+      "direct_link"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-205846_0003.png",
+    "why": "tencent_meeting_card",
+    "chat_title": "郭宏伟（5）",
+    "chat_type": "single",
+    "screen": 2,
+    "rare_scenes": [
+      "file_card_self",
+      "link_card_self",
+      "tencent_meeting_card"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0024.png",
+    "why": "redpacket",
+    "chat_title": "西乡",
+    "chat_type": "group",
+    "screen": 2,
+    "rare_scenes": [
+      "direct_link",
+      "notification_banner",
+      "redpacket"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-210453_0037.png",
+    "why": "map_location",
+    "chat_title": "Bs惠民u",
+    "chat_type": "single",
+    "screen": 1,
+    "rare_scenes": [
+      "map_location"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0061.png",
+    "why": "card_share",
+    "chat_title": "老张①群交流礼包码68.",
+    "chat_type": "group",
+    "screen": 2,
+    "rare_scenes": [
+      "bubble_video",
+      "card_share",
+      "direct_link"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0092.png",
+    "why": "call_record",
+    "chat_title": "可爱的泰泰王悦妈妈",
+    "chat_type": "single",
+    "screen": 0,
+    "rare_scenes": [
+      "bubble_voice_self",
+      "call_record",
+      "call_record_self"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0106.png",
+    "why": "transfer",
+    "chat_title": "董磊丶买愤特",
+    "chat_type": "single",
+    "screen": 1,
+    "rare_scenes": [
+      "bubble_voice_self",
+      "redpacket",
+      "transfer"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-205846_0002.png",
+    "why": "tencent_meeting_card",
+    "chat_title": "郭宏伟（5）",
+    "chat_type": "single",
+    "screen": 1,
+    "rare_scenes": [
+      "direct_link",
+      "tencent_meeting_card"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-205846_0014.png",
+    "why": "map_location",
+    "chat_title": "三四五号",
+    "chat_type": "group",
+    "screen": 3,
+    "rare_scenes": [
+      "map_location",
+      "wecom_icon"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0133.png",
+    "why": "file_card",
+    "chat_title": "做好自己老沈保安",
+    "chat_type": "single",
+    "screen": 0,
+    "rare_scenes": [
+      "card_share",
+      "direct_link",
+      "file_card"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0051.png",
+    "why": "call_record",
+    "chat_title": "群聊",
+    "chat_type": "group",
+    "screen": 2,
+    "rare_scenes": [
+      "call_record",
+      "direct_link"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0085.png",
+    "why": "fill",
+    "chat_title": "无忧深圳找工找活群24月23日",
+    "chat_type": "group",
+    "screen": 2,
+    "rare_scenes": [
+      "bubble_video",
+      "redpacket",
+      "wecom_icon"
+    ],
+    "decision": "excluded"
+  },
+  {
+    "file": "wx_20261226-204623_0087.png",
+    "why": "fill",
+    "chat_title": "3.11",
+    "chat_type": "group",
+    "screen": 1,
+    "rare_scenes": [
+      "bubble_video",
+      "card_share",
+      "direct_link"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0145.png",
+    "why": "fill",
+    "chat_title": "刘念美团",
+    "chat_type": "single",
+    "screen": 0,
+    "rare_scenes": [
+      "bubble_voice_self",
+      "card_share",
+      "file_card"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-210453_0009.png",
+    "why": "fill",
+    "chat_title": "帝王【寒客③群】®",
+    "chat_type": "group",
+    "screen": 2,
+    "rare_scenes": [
+      "bubble_video",
+      "card_share",
+      "direct_link"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-210453_0015.png",
+    "why": "fill",
+    "chat_title": "无忧深圳找工找活群2？",
+    "chat_type": "group",
+    "screen": 1,
+    "rare_scenes": [
+      "bubble_video",
+      "redpacket",
+      "wecom_icon"
+    ],
+    "decision": "excluded"
+  },
+  {
+    "file": "wx_20261225-194747_0034.png",
+    "why": "fill",
+    "chat_title": "金海岸保安温师傅梦洁⋯",
+    "chat_type": "single",
+    "screen": 3,
+    "rare_scenes": [
+      "bubble_video",
+      "unread_badge"
+    ],
+    "decision": "excluded"
+  },
+  {
+    "file": "wx_20261225-194747_0035.png",
+    "why": "fill",
+    "chat_title": "金海岸保安温师傅梦洁⋯",
+    "chat_type": "single",
+    "screen": 4,
+    "rare_scenes": [
+      "bubble_voice_self",
+      "unread_badge"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0003.png",
+    "why": "fill",
+    "chat_title": "广东新花电子@ZYQ…",
+    "chat_type": "group",
+    "screen": 2,
+    "rare_scenes": [
+      "direct_link",
+      "wecom_icon"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0025.png",
+    "why": "fill",
+    "chat_title": "福永会展日结小工，保.",
+    "chat_type": "group",
+    "screen": 0,
+    "rare_scenes": [
+      "bubble_video",
+      "redpacket"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261226-204623_0100.png",
+    "why": "redpacket_self",
+    "chat_title": "米粒妈妈",
+    "chat_type": "unknown",
+    "screen": 0,
+    "rare_scenes": [
+      "redpacket_self"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261227-212828_0001.png",
+    "why": "现场截图：腾讯会议(本方)/表情(本方)/引用回复(本方)/合并转发(本方)",
+    "chat_title": "郭宏伟（5）",
+    "chat_type": "group",
+    "screen": 0,
+    "rare_scenes": [
+      "bubble_forward_self",
+      "tencent_meeting_card_self",
+      "sticker_self",
+      "bubble_quote_self"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261228-070500_0001.png",
+    "why": "现场截屏1（视频/卡片/地图顶部半截）",
+    "chat_title": "郭宏伟（5）",
+    "chat_type": "group",
+    "screen": 0,
+    "rare_scenes": [
+      "bubble_video_self",
+      "card_share_self",
+      "map_location_self"
+    ],
+    "decision": "val60"
+  },
+  {
+    "file": "wx_20261228-073800_0001.png",
+    "why": "现场截屏2（完整位置/视频/表情/引用回复 本方）",
+    "chat_title": "郭宏伟（5）",
+    "chat_type": "group",
+    "screen": 1,
+    "rare_scenes": [
+      "map_location_self",
+      "bubble_video_self",
+      "sticker_self",
+      "bubble_quote_self"
+    ],
+    "decision": "val60"
+  }
+]

@@ -1,6 +1,8 @@
 {
   "current_model": "/Users/mac/projects/wechat-yolo-training/runs/train/wechat-yolo-r06/weights/best.pt",
-  "mAP50": 0.8825840029448574,
+  "mAP50": 0.6816375733637364,
   "round": 6,
-  "at": "2026-12-26T19:52:18"
+  "at": "2026-12-28T08:21:33",
+  "mAP50_95": 0.6618393523447581,
+  "val": "val60"
 }
