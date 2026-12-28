@@ -113,6 +113,8 @@ classify_type:
     blue_min_aspect: 1.15
     # 腾讯地图绿色定位点（棒棒糖：空心圆+竖杆），区别于 Excel 实心绿图标
     green_pin: true
+    # 这些卡片里有彩色缩略图/链接图标，pin 形状可能是误触发，必须 OCR 命中地图关键词
+    pin_requires_keyword: [link_card, link_card_self, bubble_image, bubble_image_self]
     green_min_px: 1500
     green_min_width: 40
     green_max_width: 100
@@ -149,6 +151,10 @@ infer_system_notification:
   # 候选块压在头像/昵称/右侧提醒上时不补系统提示
   skip_overlap_classes: [avatar_other, avatar_self, name_label, notification_banner]
   skip_overlap_ratio: 0.15
+  # 时间戳 OCR 放宽窗口半宽（长日期如“2025年11月14日 08:08”）
+  wide_half_width: 320
+  # 贴住顶部内容边界（被标题栏裁切）的灰字不补系统提示
+  skip_top_clipped_margin: 2
 
 filter_group_announcement:
   # 群公告条必须有黄色喇叭图标 + 白底；单聊顶部链接/文件卡片被模型误判成群公告时丢弃
@@ -353,6 +359,8 @@ classify_screenshot_bubble:
   max_glyph_height: 16
   expand_px: 30
   bg_tolerance: 12
+  # 顶部被标题栏裁切的矮气泡里只剩 5px 高的残缺笔画，不能判成截图图片
+  min_height: 90
 
 classify_video:
   # 缩略图上带白色播放按钮（圆环+三角）或右下角时长的图片消息实为视频
@@ -396,6 +404,8 @@ classify_card:
   group_invite:
     templates: [layout_assets/group_invite_icon.png]
     min_ncc: 0.55
+    # 小程序/链接卡片容易误匹配群邀请图标，需 OCR 到邀请文案才算
+    require_keywords: [邀请你加入群聊, invited you to join, Group Chat Invitation]
     to: group_invite_card
   plain_text:
     max_colored_px: 100

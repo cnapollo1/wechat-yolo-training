@@ -326,12 +326,16 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
     import re as _re
     ts_pattern = _re.compile(
         r"(?:\d{1,4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日|"
-        r"\d{1,2}\s*[:：]\s*\d{1,4}|昨天|星期[一二三四五六日天]|上午|下午|晚上")
+        r"\d{1,2}\s*[:：.]\s*\d{1,4}(?!\d)|昨天|星期[一二三四五六日天]|上午|下午|晚上")
     ts_id = next((cid for cid, nm in class_names.items() if nm == "timestamp"), None)
     ts_added = False
+    top_lim = float(rule.get("y_min", 290))
+    clipped_margin = float(rule.get("skip_top_clipped_margin", 2))
+    wide_half = float(rule.get("wide_half_width", 320))
     for block in blocks:
         x1 = min(l[2] for l in block); x2 = max(l[3] for l in block)
         y1 = block[0][0]; y2 = block[-1][1]
+        top_clipped = y1 <= top_lim + clipped_margin
         # 居中灰字若是日期/时间，不能补成系统通知：已有 timestamp 保留，没有则补 timestamp
         probe = [float(max(0.0, x1 - 8)), float(max(0.0, y1 - 6)),
                  float(min(float(W), x2 + 8)), float(min(float(H), y2 + 6))]
@@ -341,8 +345,8 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
             # 窄时间戳（如 15:44 / 16:33）贴合框 OCR 常读不出或只读出数字片段，放宽范围再试
             cjk = sum(1 for ch in joined if "\u4e00" <= ch <= "\u9fff")
             if not joined or cjk == 0:
-                wide = [max(0.0, center_x - 180.0), max(0.0, y1 - 6.0),
-                        min(float(W), center_x + 180.0), min(float(H), y2 + 40.0)]
+                wide = [max(0.0, center_x - wide_half), max(0.0, y1 - 6.0),
+                        min(float(W), center_x + wide_half), min(float(H), y2 + 40.0)]
                 wtexts = _ocr_crop_texts(rgb_img, wide)
                 wjoined = "".join(wtexts) if wtexts else ""
                 if wjoined and ts_pattern.search(wjoined):
@@ -370,6 +374,9 @@ def infer_system_notifications(entries, rule, class_names, rgb_img, report, imag
                                 "raw": "", "inferred": True})
                 report["boxes_inferred"] += 1
                 ts_added = True
+            continue
+        if top_clipped:
+            # 贴在顶部内容边界、OCR 又读不出的灰字多为被标题栏裁切的残片，不补系统提示
             continue
         if len(block) == 1:
             # 单行且与已被判定为“居中时间戳”的框重叠 → 跳过；偏心的误标 timestamp 不阻止系统提示
@@ -1464,11 +1471,14 @@ def expand_system_notification(entries, rule, rgb_img, report) -> bool:
         reg = arr[iy1:iy2, ix1:ix2]
         lum = reg.mean(axis=2); sat = reg.max(axis=2) - reg.min(axis=2)
         mask = (lum >= lmin) & (lum <= lmax) & (sat <= smax)
+        # 忽略整行灰线（分隔线/高亮线），否则会把系统通知框拉成整屏宽
+        row_cov = mask.sum(axis=1)
+        mask[row_cov > 0.9 * mask.shape[1]] = False
         ys, xs = np.where(mask)
         if len(xs) == 0:
             continue
-        tx1 = ix1 + int(xs.min()) - pad
-        tx2 = ix1 + int(xs.max()) + pad
+        tx1 = max(0.0, ix1 + int(xs.min()) - pad)
+        tx2 = min(float(W), ix1 + int(xs.max()) + pad)
         nx1 = min(x1, tx1); nx2 = max(x2, tx2)
         if nx1 >= x1 - 0.5 and nx2 <= x2 + 0.5:
             continue
@@ -2125,6 +2135,7 @@ def classify_screenshot_bubbles(entries, rule, class_names, rgb_img, report) -> 
     from_names = set(rule.get("from") or [])
     luma_th = int(rule.get("luma_threshold", 180))
     min_comp = int(rule.get("min_components", 8))
+    min_height = float(rule.get("min_height", 90))
     max_gh = float(rule.get("max_glyph_height", 16))
     expand = int(rule.get("expand_px", 30))
     bg_tol = float(rule.get("bg_tolerance", 12))
@@ -2140,7 +2151,7 @@ def classify_screenshot_bubbles(entries, rule, class_names, rgb_img, report) -> 
         x1, y1, x2, y2 = entry["box"]
         ix1 = max(0, int(round(x1))); iy1 = max(0, int(round(y1)))
         ix2 = min(W, int(round(x2))); iy2 = min(H, int(round(y2)))
-        if ix2 <= ix1 or iy2 <= iy1:
+        if ix2 <= ix1 or iy2 <= iy1 or (iy2 - iy1) < min_height:
             continue
         sub_gray = gray[iy1:iy2, ix1:ix2]
         dark = (sub_gray < luma_th).astype(np.uint8)
@@ -2349,7 +2360,15 @@ def classify_cards(entries, rule, class_names, rgb_img, report, templates) -> bo
         if target is None and group and templates.get("group_invite"):
             best = max((v for v in (_template_max(sg, t) for t in templates["group_invite"]) if v is not None),
                        default=None)
-            if best is not None and best >= float(group.get("min_ncc", 0.55)):
+            matched = best is not None and best >= float(group.get("min_ncc", 0.55))
+            if matched:
+                keywords = [str(k).replace(" ", "").lower()
+                            for k in (group.get("require_keywords") or [])]
+                if keywords:
+                    texts = _ocr_crop_texts(rgb_img, entry["box"]) or []
+                    joined = "".join(texts).replace(" ", "").lower()
+                    matched = any(k and k in joined for k in keywords)
+            if matched:
                 target = group.get("to", "group_invite_card")
         plain = rule.get("plain_text") or {}
         if target is None and plain:
@@ -2687,8 +2706,11 @@ def classify_by_color(entries, rule, class_names, rgb_img, report) -> bool:
                     gm = ((pg > 140) & (pg - pr > 50) & (pg - pb > 40)).astype(np.uint8)
                     if int(gm.sum()) >= int(map_cfg.get("green_min_px", 1500)):
                         pin_ok = _pin_shape_ok(gm, map_cfg, prefix="green")
-            # bubble_image 里的彩色图片容易误触发 pin 形状，这类必须 OCR 命中地图关键词
-            if name in ("bubble_image", "bubble_image_self") and not kw_ok:
+            # 彩色缩略图/文章卡容易误触发 pin 形状，这类必须 OCR 命中地图关键词
+            req_kw = map_cfg.get("pin_requires_keyword")
+            if req_kw is None:
+                req_kw = ["bubble_image", "bubble_image_self"]
+            if name in set(req_kw) and not kw_ok:
                 pin_ok = False
             if kw_ok:
                 pin_ok = True

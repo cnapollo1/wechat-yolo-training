@@ -2251,6 +2251,140 @@ class RuleFixTests(unittest.TestCase):
                             [self._yline(38, 213, 456, 923, 929)], rules, names)
         self.assertEqual([int(p[0]) for p in out2], [44])
 
+    def test_screenshot_bubble_skips_top_clipped_small_bubble(self):
+        from PIL import ImageDraw
+        names = {0: "bubble_text", 2: "bubble_image"}
+        rules = {"classify_screenshot_bubble": {
+            "enabled": True, "from": ["bubble_text", "bubble_text_self"],
+            "luma_threshold": 180, "min_components": 8,
+            "max_glyph_height": 16, "expand_px": 30, "bg_tolerance": 12,
+            "min_height": 90}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([190, 264, 646, 318], fill=(255, 255, 255))
+        for col in range(12):
+            x = 220 + col * 14
+            d.rectangle([x, 264, x + 4, 269], fill=(60, 60, 60))  # 顶部被裁切，只剩 5px 高碎片
+        _, out = self._run(img, "clipped_shot",
+                           [self._yline(0, 190, 264, 646, 318)], rules, names)
+        self.assertEqual([int(p[0]) for p in out], [0])
+
+    def test_classify_card_group_invite_requires_keyword(self):
+        from PIL import ImageDraw
+        names = {7: "card_share", 25: "card_share_self", 42: "group_invite_card_self"}
+        rules = {"classify_card": {
+            "enabled": True,
+            "group_invite": {
+                "templates": [str(ROOT / "layout_assets" / "group_invite_icon.png")],
+                "min_ncc": 0.5, "to": "group_invite_card",
+                "require_keywords": ["邀请你加入群聊", "invited you to join",
+                                     "Group Chat Invitation"]}}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([222, 1253, 930, 2102], fill=(255, 255, 255))
+        tpl = Image.open(ROOT / "layout_assets" / "group_invite_icon.png").convert("RGB")
+        img.paste(tpl, (700, 1800))
+        line = [self._yline(25, 222, 1253, 930, 2102)]
+        _, out = self._run(img, "gi_mp", line, rules, names,
+                           patch_ocr=["多多买菜", "小程序"])
+        self.assertEqual([int(p[0]) for p in out], [25])
+        _, out2 = self._run(img, "gi_ok", line, rules, names,
+                            patch_ocr=["邀请你加入群聊"])
+        self.assertEqual([int(p[0]) for p in out2], [42])
+
+    def test_map_location_link_card_requires_keyword(self):
+        from PIL import ImageDraw
+        names = {35: "map_location_self", 44: "link_card_self"}
+        rules = {"classify_type": {"enabled": True,
+            "map_location": {
+                "from": ["link_card_self"], "keywords": ["高德地图", "腾讯地图"],
+                "min_pin_px": 300, "pin_y_min": 264, "green_pin": False, "blue_pin": True,
+                "blue_max_px": 6000, "blue_min_width": 20, "blue_max_width": 100,
+                "blue_min_height": 30, "blue_max_height": 150,
+                "blue_min_fill": 0.2, "blue_max_fill": 0.8, "blue_min_aspect": 1.15,
+                "pin_requires_keyword": ["link_card", "link_card_self",
+                                         "bubble_image", "bubble_image_self"]}}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([213, 774, 923, 1225], fill=(255, 255, 255))
+        blue = (30, 100, 220)
+        d.ellipse([300, 900, 350, 950], fill=blue)
+        d.rectangle([320, 945, 330, 985], fill=blue)
+        line = [self._yline(44, 213, 774, 923, 1225)]
+        _, out = self._run(img, "map_link_no_kw", line, rules, names,
+                           patch_ocr=["m.toutiao.com"])
+        self.assertEqual([int(p[0]) for p in out], [44])
+        _, out2 = self._run(img, "map_link_kw", line, rules, names,
+                            patch_ocr=["腾讯地图"])
+        self.assertEqual([int(p[0]) for p in out2], [35])
+
+    def test_infer_system_notification_date_dot_and_clipped_top(self):
+        from PIL import ImageDraw
+        from unittest.mock import patch
+        names = {11: "system_notification", 14: "timestamp"}
+        rules = {"resolution": [1126, 2436], "classes": {}, "bands": {},
+                 "infer_system_notification": {
+                     "enabled": True, "center_x": 563, "center_tolerance": 12,
+                     "y_min": 264, "y_max": 2165, "x_min": 60, "x_max": 1066,
+                     "luma_min": 120, "luma_max": 215, "sat_max": 60,
+                     "min_line_height": 25, "max_line_height": 75, "min_line_px": 150,
+                     "max_dark_frac": 0.03, "bg_min": 226, "bg_max": 246,
+                     "group_gap": 50, "pad_x": 8, "pad_y": 6}}
+        # 日期里的时间分隔符被 OCR 读成点（08.08）仍应判时间戳
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img).rectangle([330, 1000, 796, 1040], fill=(170, 170, 170))
+        img.save(self.images / "ts_dot.png")
+        (self.labels / "ts_dot.txt").write_text("")
+        with patch.object(snap_boxes, "_ocr_crop_texts",
+                          return_value=["2025年11月14日08.08"]):
+            snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        out = [l.split()[0] for l in (self.labels / "ts_dot.txt").read_text().splitlines()]
+        self.assertEqual(out, ["14"])
+        # 贴住顶部内容边界且 OCR 读不出的裁切灰字，不补成系统通知
+        img2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img2).rectangle([430, 264, 700, 296], fill=(170, 170, 170))
+        img2.save(self.images / "ts_clip.png")
+        (self.labels / "ts_clip.txt").write_text("")
+        with patch.object(snap_boxes, "_ocr_crop_texts", return_value=["生期—/20"]):
+            snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        out2 = [l.split()[0] for l in (self.labels / "ts_clip.txt").read_text().splitlines()]
+        self.assertEqual(out2, [])
+        # 日期很长时放宽 OCR 窗口能读出完整时间
+        img3 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        ImageDraw.Draw(img3).rectangle([330, 1000, 796, 1040], fill=(170, 170, 170))
+        img3.save(self.images / "ts_wide.png")
+        (self.labels / "ts_wide.txt").write_text("")
+        def fake_ocr(_img, box):
+            return ["1", "5"] if (box[2] - box[0]) < 500 else ["2025年11月14日 08:08"]
+        with patch.object(snap_boxes, "_ocr_crop_texts", side_effect=fake_ocr):
+            snap_boxes.process_labels(self.images, self.labels, rules, names, apply=True)
+        out3 = [l.split()[0] for l in (self.labels / "ts_wide.txt").read_text().splitlines()]
+        self.assertEqual(out3, ["14"])
+
+    def test_expand_system_notification_ignores_divider_and_clamps(self):
+        from PIL import ImageDraw
+        names = {11: "system_notification"}
+        rules = {"expand_system_notification": {
+            "enabled": True, "classes": ["system_notification"],
+            "search_margin": 80, "pad_x": 8,
+            "luma_min": 100, "luma_max": 225, "sat_max": 50}}
+        img = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d = ImageDraw.Draw(img)
+        d.rectangle([0, 456, 1126, 457], fill=(214, 214, 214))  # 全宽灰色分隔线
+        _, out = self._run(img, "sys_line", [self._yline(11, 50, 456, 950, 600)], rules, names)
+        self.assertEqual(len(out), 1)
+        xc, w = float(out[0][1]), float(out[0][3])
+        self.assertAlmostEqual((xc - w / 2) * 1126, 50.0, delta=1.0)
+        self.assertAlmostEqual((xc + w / 2) * 1126, 950.0, delta=1.0)
+        # 右侧附近有灰字时向右侧扩展，但不能越过屏幕右边界
+        img2 = Image.new("RGB", (1126, 2436), (237, 237, 237))
+        d2 = ImageDraw.Draw(img2)
+        d2.rectangle([1100, 500, 1125, 560], fill=(160, 160, 160))
+        _, out2 = self._run(img2, "sys_clamp", [self._yline(11, 900, 500, 1050, 560)], rules, names)
+        self.assertEqual(len(out2), 1)
+        xc2, w2 = float(out2[0][1]), float(out2[0][3])
+        self.assertAlmostEqual((xc2 + w2 / 2) * 1126, 1126.0, delta=0.5)
+
 
 if __name__ == "__main__":
     unittest.main()
